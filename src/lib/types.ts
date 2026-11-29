@@ -1,8 +1,120 @@
 /**
- * Types TypeScript du domaine juridique LexBénin, alignés sur les schémas Pydantic du backend lexback.
+ * Types TypeScript du domaine juridique et sécurité LexBénin, alignés sur lexback.
  */
 
 export type LegalStatus = "autorisé" | "interdit" | "à risque" | "zone grise";
+
+export type UserRole = "super_admin" | "admin" | "partner_jurist" | "auditor";
+
+export interface UserProfile {
+  id: string;
+  username: string;
+  email: string;
+  full_name?: string | null;
+  phone?: string | null;
+  organization?: string | null;
+  role: UserRole;
+  is_active: boolean;
+  email_verified_at?: string | null;
+  two_factor_confirmed_at?: string | null;
+  last_login_at?: string | null;
+  created_at: string;
+}
+
+export interface LoginStepResponse {
+  status: "2fa_enroll_required" | "2fa_required" | "authenticated";
+  message: string;
+  user: UserProfile;
+  session_id?: string | null;
+  csrf_token?: string | null;
+  expires_at?: string | null;
+  dev_otp_code?: string | null;
+}
+
+export interface TwoFactorEnrollConfirmResponse {
+  status: "authenticated";
+  message: string;
+  user: UserProfile;
+  session_id: string;
+  csrf_token: string;
+  expires_at: string;
+  backup_codes: string[];
+}
+
+export interface UserSessionItem {
+  id: string;
+  user_id: string;
+  user_email?: string | null;
+  user_full_name?: string | null;
+  session_state: string;
+  remember_me: boolean;
+  ip_address?: string | null;
+  user_agent?: string | null;
+  created_at: string;
+  last_seen_at: string;
+  expires_at: string;
+  revoked_at?: string | null;
+  revoked_reason?: string | null;
+  is_current: boolean;
+  is_active: boolean;
+}
+
+export interface InvitationVerifyData {
+  valid: boolean;
+  role: UserRole;
+  organization?: string | null;
+  expires_at: string;
+  password_min_length: number;
+}
+
+export interface AdminUserItem extends UserProfile {
+  failed_login_attempts: number;
+  locked_until?: string | null;
+  active_sessions_count: number;
+  has_pending_invite: boolean;
+}
+
+export interface AdminUserInviteResult {
+  user: AdminUserItem;
+  invitation_sent: boolean;
+  expires_at: string;
+  message: string;
+  dev_invitation_url?: string | null;
+}
+
+export interface SecuritySettingsData {
+  session_cookie_name: string;
+  pending_cookie_name: string;
+  session_ttl_minutes: number;
+  session_remember_ttl_minutes: number;
+  pending_2fa_ttl_minutes: number;
+  session_cookie_secure?: boolean | null;
+  effective_cookie_secure: boolean;
+  session_cookie_samesite: "lax" | "strict" | "none";
+  session_cookie_domain?: string | null;
+  password_min_length: number;
+  max_failed_login_attempts: number;
+  login_lockout_minutes: number;
+  admin_invite_ttl_minutes: number;
+  password_reset_ttl_minutes: number;
+  otp_ttl_minutes: number;
+  rate_limit_auth_per_min: number;
+  rate_limit_invite_per_min: number;
+  updated_at: string;
+}
+
+export interface AuditLogItem {
+  id: string;
+  event_type: string;
+  actor_user_id?: string | null;
+  actor_email?: string | null;
+  target_user_id?: string | null;
+  target_email?: string | null;
+  ip_address?: string | null;
+  user_agent?: string | null;
+  details: Record<string, unknown>;
+  created_at: string;
+}
 
 export interface LegalQuestionRequest {
   question: string;
@@ -19,6 +131,7 @@ export interface LegalSourceCitation {
 
 export interface LegalQuestionResponse {
   interaction_id: string;
+  interaction_token?: string | null;
   statut_legal: LegalStatus;
   articles_cites: string[];
   explication_vulgarisee: string;
@@ -57,6 +170,7 @@ export interface FAQItem {
 
 export interface EscalationRequest {
   interaction_id?: string;
+  interaction_token?: string;
   citizen_contact: string;
   question_summary: string;
   reason?: string;
@@ -71,6 +185,7 @@ export interface EscalationResponse {
 
 export interface CitizenFeedbackRequest {
   interaction_id: string;
+  feedback_token?: string;
   rating: number; // 1 pour utile, -1 pour insatisfaisant
   comment?: string;
 }
@@ -97,6 +212,7 @@ export interface PartnerEscalationItem {
   reason: string;
   status: "PENDING" | "IN_REVIEW" | "RESOLVED" | "REJECTED";
   assigned_jurist?: string | null;
+  assigned_jurist_id?: string | null;
   jurist_response?: string | null;
   created_at: string;
   resolved_at?: string | null;
@@ -117,5 +233,6 @@ export interface PartnerMetrics {
   zero_hallucination_rate: number;
   escalation_rate: number;
   active_jurists_count: number;
+  total_indexed_articles?: number;
+  active_law_reference?: string;
 }
-

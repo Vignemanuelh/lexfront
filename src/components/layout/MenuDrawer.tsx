@@ -169,6 +169,14 @@ export default function MenuDrawer({ isOpen, onClose }: MenuDrawerProps) {
             Espace Partenaire &amp; Audit
           </Link>
 
+          <Link
+            href="/login"
+            onClick={onClose}
+            className="font-sans text-base font-medium text-[#525866] dark:text-white/75 hover:text-[#0066C5] dark:hover:text-[#58A6FF] transition-colors text-center"
+          >
+            Connexion Partenaire / Admin
+          </Link>
+
           {/* Câble direct WhatsApp */}
           <a
             href={`https://wa.me/${process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "22900000000"}?text=Bonjour%20LexB%C3%A9nin`}

@@ -25,6 +25,7 @@ function EscaladeFormContent() {
   const searchParams = useSearchParams();
 
   const [interactionId, setInteractionId] = useState<string>("");
+  const [interactionToken, setInteractionToken] = useState<string>("");
   const [reason, setReason] = useState<string>("ZONE_GRISE");
   const [questionSummary, setQuestionSummary] = useState<string>("");
   const [citizenContact, setCitizenContact] = useState<string>("");
@@ -37,9 +38,11 @@ function EscaladeFormContent() {
 
   useEffect(() => {
     const pInteractionId = searchParams.get("interaction_id");
+    const pToken = searchParams.get("token");
     const pQ = searchParams.get("q");
 
     if (pInteractionId) setInteractionId(pInteractionId);
+    if (pToken) setInteractionToken(pToken);
     if (pQ) setQuestionSummary(pQ);
   }, [searchParams]);
 
@@ -66,13 +69,18 @@ function EscaladeFormContent() {
     try {
       const result = await createEscalation({
         interaction_id: interactionId || undefined,
+        interaction_token: interactionToken || undefined,
         citizen_contact: citizenContact.trim(),
         question_summary: `[Canal préféré : ${channelPreference}] ${questionSummary.trim()}`,
         reason,
       });
       setSuccessResult(result);
-    } catch {
-      setErrorMessage("Une erreur est survenue lors de l'enregistrement de votre demande. Veuillez réessayer.");
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error && err.message
+          ? err.message
+          : "Une erreur est survenue lors de l'enregistrement de votre demande. Veuillez réessayer."
+      );
     } finally {
       setIsSubmitting(false);
     }

@@ -1,16 +1,19 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import React from "react";
 import PartenairePage from "@/app/partenaire/page";
+import { AuthProvider } from "@/lib/auth";
+import type { UserProfile, UserRole } from "@/lib/types";
 
-// Mock next/navigation
 vi.mock("next/navigation", () => ({
   usePathname: vi.fn(() => "/partenaire"),
   useSearchParams: vi.fn(() => new URLSearchParams()),
   useRouter: vi.fn(() => ({ push: vi.fn() })),
 }));
 
-// Mock API functions pour des tests instantanés sans dépendance réseau
+const uploadCorpusJsonMock = vi.fn();
+const updatePartnerEscalationMock = vi.fn();
+
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
   return {
@@ -20,10 +23,11 @@ vi.mock("@/lib/api", async (importOriginal) => {
         id: "e0a1b2c3-d4e5-4a6b-8c7d-9e0f1a2b3c4d",
         reference_number: "#BEN-2026-0842",
         citizen_contact: "+229 97 00 12 34",
-        question_summary: "Atteinte à l'image & Trucage IA (Deepfake WhatsApp) menaçant un élève.",
+        question_summary:
+          "Atteinte à l'image & Trucage IA (Deepfake WhatsApp) menaçant un élève.",
         reason: "ZONE_GRISE",
         status: "PENDING",
-        assigned_jurist: "Me Karen Houndété",
+        assigned_jurist: null,
         jurist_response: null,
         created_at: "2026-11-09T14:15:00Z",
         resolved_at: null,
@@ -45,77 +49,145 @@ vi.mock("@/lib/api", async (importOriginal) => {
       zero_hallucination_rate: 99.1,
       escalation_rate: 8.2,
       active_jurists_count: 7,
+      total_indexed_articles: 646,
+      active_law_reference: "Loi N° 2017-20 du 20 avril 2018",
     })),
+    fetchAdminUsers: vi.fn(async () => []),
+    fetchAuditLogs: vi.fn(async () => []),
+    fetchSecuritySettings: vi.fn(async () => ({
+      session_cookie_name: "lexbenin_session",
+      pending_cookie_name: "lexbenin_pending_2fa",
+      session_ttl_minutes: 480,
+      session_remember_ttl_minutes: 43200,
+      pending_2fa_ttl_minutes: 10,
+      session_cookie_secure: null,
+      effective_cookie_secure: false,
+      session_cookie_samesite: "lax",
+      session_cookie_domain: null,
+      password_min_length: 12,
+      max_failed_login_attempts: 5,
+      login_lockout_minutes: 15,
+      admin_invite_ttl_minutes: 60,
+      password_reset_ttl_minutes: 15,
+      otp_ttl_minutes: 10,
+      rate_limit_auth_per_min: 10,
+      rate_limit_invite_per_min: 10,
+      updated_at: "2026-11-29T10:00:00Z",
+    })),
+    updatePartnerEscalation: (...args: unknown[]) => updatePartnerEscalationMock(...args),
+    uploadCorpusJson: (...args: unknown[]) => uploadCorpusJsonMock(...args),
   };
 });
 
-describe("PartenairePage (Portal for Barreau du Bénin & Clinique UAC)", () => {
-  it("renders page title and institutional banner", async () => {
-    render(<PartenairePage />);
+function makeUser(role: UserRole): UserProfile {
+  return {
+    id: `user-${role}`,
+    username: `compte.${role}`,
+    email: `${role}@lexbenin.bj`,
+    full_name: `Utilisateur ${role}`,
+    organization: "Barreau du Bénin",
+    role,
+    is_active: true,
+    created_at: "2026-11-01T00:00:00Z",
+  };
+}
 
-    expect(
-      screen.getByRole("heading", { name: /Espace Partenaire Juridique & Audit/i })
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByText(/Barreau du Bénin & Clinique Juridique UAC/i)
-    ).toBeInTheDocument();
+describe("PartenairePage — RBAC 4 rôles et fonctionnalités temps réel", () => {
+  beforeEach(() => {
+    uploadCorpusJsonMock.mockReset();
+    updatePartnerEscalationMock.mockReset();
   });
 
-  it("renders the 3 main partner tabs", () => {
-    render(<PartenairePage />);
+  it("affiche les onglets juriste sans accès admin ni corpus pour partner_jurist", async () => {
+    render(
+      <AuthProvider initialUser={makeUser("partner_jurist")}>
+        <PartenairePage />
+      </AuthProvider>
+    );
 
-    expect(
-      screen.getByRole("button", { name: /File d'attente Citoyenne/i })
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /Audit & Observabilité/i })
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /Administration du Corpus/i })
-    ).toBeInTheDocument();
-  });
+    expect(screen.getByTestId("partner-role-badge")).toHaveTextContent(/Juriste Partenaire/i);
+    expect(screen.getByRole("button", { name: /Dossiers & Escalades/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Audit & Métriques/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Mon Compte & Sessions/i })).toBeInTheDocument();
 
-  it("loads and displays citizen escalation dossiers in queue", async () => {
-    render(<PartenairePage />);
+    expect(screen.queryByRole("button", { name: /Corpus & Ingestion/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Comptes & Audit/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Sécurité & Paramètres/i })).not.toBeInTheDocument();
 
     await waitFor(() => {
-      const refNumbers = screen.getAllByText("#BEN-2026-0842");
-      expect(refNumbers.length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText("#BEN-2026-0842").length).toBeGreaterThanOrEqual(1);
     });
 
-    expect(
-      screen.getAllByText(/Atteinte à l'image & Trucage IA/i)[0]
-    ).toBeInTheDocument();
+    const juristInput = screen.getByLabelText(/Juriste assigné/i) as HTMLInputElement;
+    expect(juristInput.value).toBe("Utilisateur partner_jurist");
   });
 
-  it("switches to the Audit tab and displays the 4 quality KPIs", async () => {
-    render(<PartenairePage />);
+  it("applique le mode lecture seule strict pour le rôle auditor", async () => {
+    render(
+      <AuthProvider initialUser={makeUser("auditor")}>
+        <PartenairePage />
+      </AuthProvider>
+    );
 
-    const auditTabBtn = screen.getByRole("button", { name: /Audit & Observabilité/i });
-    fireEvent.click(auditTabBtn);
+    expect(screen.getByTestId("auditor-readonly-banner")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Corpus & Ingestion/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Comptes & Audit/i })).not.toBeInTheDocument();
 
-    expect(screen.getByText(/Exactitude Juridique/i)).toBeInTheDocument();
-    expect(screen.getByText(/96.4%/i)).toBeInTheDocument();
-    expect(screen.getByText(/Zéro Hallucination/i)).toBeInTheDocument();
-    expect(screen.getByText(/99.1%/i)).toBeInTheDocument();
-    expect(screen.getByText(/Taux d'Escalade/i)).toBeInTheDocument();
-    expect(screen.getByText(/SLA Moyen de Prise en Charge/i)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getAllByText("#BEN-2026-0842").length).toBeGreaterThanOrEqual(1);
+    });
+
+    expect(screen.queryByRole("button", { name: /Enregistrer la décision/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/Avis juridique \(lecture seule\)/i)).toBeInTheDocument();
   });
 
-  it("switches to Corpus Administration and displays atomic chunking visualizer", async () => {
-    render(<PartenairePage />);
+  it("affiche Audit & Métriques et masque Sécurité & Paramètres pour admin", async () => {
+    render(
+      <AuthProvider initialUser={makeUser("admin")}>
+        <PartenairePage />
+      </AuthProvider>
+    );
 
-    const corpusTabBtn = screen.getByRole("button", { name: /Administration du Corpus/i });
-    fireEvent.click(corpusTabBtn);
+    expect(screen.getByRole("button", { name: /Corpus & Ingestion/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Comptes & Audit/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Sécurité & Paramètres/i })).not.toBeInTheDocument();
 
-    expect(
-      screen.getByText(/Loi N° 2017-20 du 20 avril 2018/i)
-    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Audit & Métriques/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("148")).toBeInTheDocument();
+    });
+    expect(screen.getByText("99.1%")).toBeInTheDocument();
     expect(screen.getByText("646")).toBeInTheDocument();
-    expect(
-      screen.getByText(/Visualiseur de Découpage Atomique/i)
-    ).toBeInTheDocument();
-    expect(screen.getByText(/Chunk #552/i)).toBeInTheDocument();
+  });
+
+  it("affiche tous les onglets pour super_admin et exécute l'upload corpus réel", async () => {
+    uploadCorpusJsonMock.mockResolvedValue({
+      status: "success",
+      code_name: "Code du numérique",
+      official_reference: "Loi N° 2017-20",
+      total_articles: 647,
+      created_articles: 1,
+      updated_articles: 646,
+    });
+
+    render(
+      <AuthProvider initialUser={makeUser("super_admin")}>
+        <PartenairePage />
+      </AuthProvider>
+    );
+
+    expect(screen.getByRole("button", { name: /Sécurité & Paramètres/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Corpus & Ingestion/i }));
+
+    const fileInput = screen.getByLabelText(/Fichier JSON du corpus/i) as HTMLInputElement;
+    const file = new File(['{"articles": []}'], "code_numerique.json", {
+      type: "application/json",
+    });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+    fireEvent.click(screen.getByRole("button", { name: /Importer et indexer le JSON/i }));
+
+    await waitFor(() => expect(uploadCorpusJsonMock).toHaveBeenCalledWith(file));
+    expect(await screen.findByText(/Corpus indexé avec succès/i)).toBeInTheDocument();
   });
 });
