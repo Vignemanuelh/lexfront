@@ -1,66 +1,81 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import React from "react";
 import PartenairePage from "@/app/partenaire/page";
-import { PartnerAuthError, getPartnerKey } from "@/lib/api";
+import { AuthProvider } from "@/lib/auth";
+import { PartnerAuthError } from "@/lib/api";
 
 vi.mock("next/navigation", () => ({
   usePathname: vi.fn(() => "/partenaire"),
   useSearchParams: vi.fn(() => new URLSearchParams()),
-  useRouter: vi.fn(() => ({ push: vi.fn() })),
+  useRouter: vi.fn(() => ({ push: vi.fn(), replace: vi.fn() })),
 }));
 
-const fetchEsc = vi.fn();
-const fetchMetrics = vi.fn();
+const fetchCurrentAuthMock = vi.fn();
+const fetchEscMock = vi.fn();
+const fetchMetricsMock = vi.fn();
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...actual,
-    fetchPartnerEscalations: (...args: unknown[]) => fetchEsc(...args),
-    fetchPartnerMetrics: (...args: unknown[]) => fetchMetrics(...args),
+    fetchCurrentAuth: (...args: unknown[]) => fetchCurrentAuthMock(...args),
+    fetchPartnerEscalations: (...args: unknown[]) => fetchEscMock(...args),
+    fetchPartnerMetrics: (...args: unknown[]) => fetchMetricsMock(...args),
   };
 });
 
-describe("Espace partenaire protégé par clé", () => {
+describe("Espace partenaire protégé par session DB et 2FA", () => {
   beforeEach(() => {
-    window.sessionStorage.clear();
-    fetchEsc.mockReset();
-    fetchMetrics.mockReset();
+    fetchCurrentAuthMock.mockReset();
+    fetchEscMock.mockReset();
+    fetchMetricsMock.mockReset();
   });
 
-  it("affiche le formulaire de clé quand l'API répond 401, sans données de démonstration", async () => {
-    fetchEsc.mockRejectedValue(new PartnerAuthError());
-    fetchMetrics.mockRejectedValue(new PartnerAuthError());
-    render(<PartenairePage />);
+  it("affiche l'invite de connexion vers /login quand aucune session active n'existe", async () => {
+    fetchCurrentAuthMock.mockResolvedValue(null);
 
-    expect(await screen.findByLabelText(/Clé d'accès partenaire/i)).toBeInTheDocument();
-    expect(screen.queryByText(/File d'attente Citoyenne/i)).not.toBeInTheDocument();
+    render(
+      <AuthProvider>
+        <PartenairePage />
+      </AuthProvider>
+    );
+
+    expect(await screen.findByText(/Authentification requise/i)).toBeInTheDocument();
+    const loginLink = screen.getByRole("link", { name: /Se connecter/i });
+    expect(loginLink).toHaveAttribute("href", "/login?next=/partenaire");
+    expect(fetchEscMock).not.toHaveBeenCalled();
+    expect(screen.queryByText(/#BEN-2026-0842/i)).not.toBeInTheDocument();
   });
 
-  it("mémorise la clé dans sessionStorage et recharge les données", async () => {
-    fetchEsc.mockRejectedValueOnce(new PartnerAuthError());
-    fetchMetrics.mockRejectedValueOnce(new PartnerAuthError());
-    fetchEsc.mockResolvedValue([]);
-    fetchMetrics.mockResolvedValue({
-      total_escalations: 1,
-      pending_escalations: 0,
-      in_review_escalations: 0,
-      resolved_escalations: 1,
-      average_sla_hours: 1,
-      accuracy_rate: 99,
-      zero_hallucination_rate: 100,
-      escalation_rate: 1,
-      active_jurists_count: 1,
-    });
-    render(<PartenairePage />);
+  it("bascule automatiquement sur l'invite de connexion si l'API répond 401", async () => {
+    fetchCurrentAuthMock
+      .mockResolvedValueOnce({
+        status: "authenticated",
+        message: "OK",
+        csrf_token: "csrf-1",
+        user: {
+          id: "u-1",
+          username: "juriste.cotonou",
+          email: "juriste@lexbenin.bj",
+          full_name: "Me Aïcha Dossou",
+          role: "partner_jurist",
+          is_active: true,
+          created_at: "2026-11-01T10:00:00Z",
+        },
+      })
+      .mockResolvedValueOnce(null);
 
-    const input = await screen.findByLabelText(/Clé d'accès partenaire/i);
-    fireEvent.change(input, { target: { value: "ma-cle-partenaire" } });
-    fireEvent.click(screen.getByRole("button", { name: /Accéder/i }));
+    fetchEscMock.mockRejectedValueOnce(new PartnerAuthError("Session expirée", 401));
+    fetchMetricsMock.mockRejectedValueOnce(new PartnerAuthError("Session expirée", 401));
 
-    await waitFor(() => expect(getPartnerKey()).toBe("ma-cle-partenaire"));
-    await waitFor(() => expect(fetchEsc).toHaveBeenCalledTimes(2));
-    expect(await screen.findByText(/Se déconnecter/i)).toBeInTheDocument();
+    render(
+      <AuthProvider>
+        <PartenairePage />
+      </AuthProvider>
+    );
+
+    await waitFor(() => expect(fetchEscMock).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(/Authentification requise/i)).toBeInTheDocument();
   });
 });

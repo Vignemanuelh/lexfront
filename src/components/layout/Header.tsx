@@ -2,12 +2,14 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { MessageSquare } from "lucide-react";
+import { MessageSquare, ShieldCheck } from "lucide-react";
 import MenuDrawer from "./MenuDrawer";
 import BeninFlag from "@/components/ui/BeninFlag";
+import { useAuth } from "@/lib/auth";
 
 export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const { user, isAuthenticated } = useAuth();
 
   return (
     <>
@@ -33,6 +35,23 @@ export default function Header() {
             >
               <span>Espace Partenaire</span>
             </Link>
+
+            {isAuthenticated && user ? (
+              <Link
+                href="/partenaire"
+                className="hidden lg:inline-flex items-center gap-1.5 font-mono rounded-full h-11 px-3.5 text-xs bg-[#0066C5]/10 text-[#0066C5] dark:text-[#4EA3FF] border border-[#0066C5]/25 transition-all"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>{user.username}</span>
+              </Link>
+            ) : (
+              <Link
+                href="/login"
+                className="hidden lg:inline-flex items-center gap-1.5 font-medium rounded-full h-11 px-4 text-xs font-sans text-[#0066C5] dark:text-[#4EA3FF] border border-[#0066C5]/25 hover:bg-[#0066C5]/10 transition-all cursor-pointer"
+              >
+                <span>Connexion</span>
+              </Link>
+            )}
 
             <a
               href={`https://wa.me/${process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "22900000000"}?text=Bonjour%20LexB%C3%A9nin`}

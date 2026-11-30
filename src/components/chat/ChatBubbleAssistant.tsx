@@ -41,6 +41,7 @@ export default function ChatBubbleAssistant({
       try {
         await submitFeedback({
           interaction_id: legalResponse.interaction_id,
+          feedback_token: legalResponse.interaction_token || undefined,
           rating: type === "up" ? 1 : -1,
         });
       } catch {
@@ -172,7 +173,11 @@ export default function ChatBubbleAssistant({
             <span>Cette question relève d&apos;une zone d&apos;ambiguïté juridique nécessitant un avis d&apos;avocat.</span>
           </div>
           <Link
-            href={`/escalade?interaction_id=${encodeURIComponent(legalResponse?.interaction_id || "")}&q=${encodeURIComponent(escalationQuery)}`}
+            href={`/escalade?interaction_id=${encodeURIComponent(legalResponse?.interaction_id || "")}${
+              legalResponse?.interaction_token
+                ? `&token=${encodeURIComponent(legalResponse.interaction_token)}`
+                : ""
+            }&q=${encodeURIComponent(escalationQuery)}`}
             className="inline-flex items-center gap-1.5 font-semibold text-[#0F2942] dark:text-amber-300 hover:underline shrink-0"
           >
             <span>Parler à un juriste</span>

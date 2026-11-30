@@ -10,6 +10,7 @@ import {
   askLegalQuestion,
   askLegalQuestionStream,
   askLegalQuestionMultimodal,
+  resetCitizenSessionId,
 } from "@/lib/api";
 import { LegalQuestionResponse } from "@/lib/types";
 import { createPersistedImageThumbnail } from "@/lib/mediaUtils";
@@ -76,6 +77,7 @@ function ChatContent() {
   const handleResetConversation = () => {
     if (isLoading) return;
     setMessages([]);
+    resetCitizenSessionId();
     try {
       sessionStorage.removeItem(CHAT_STORAGE_KEY);
     } catch {

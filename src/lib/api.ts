@@ -1,20 +1,71 @@
 import {
-  LegalQuestionRequest,
-  LegalQuestionResponse,
-  FAQItem,
+  AdminUserItem,
+  AdminUserInviteResult,
+  AuditLogItem,
+  CitizenFeedbackRequest,
   EscalationRequest,
   EscalationResponse,
-  CitizenFeedbackRequest,
+  FAQItem,
+  InvitationVerifyData,
+  LegalQuestionRequest,
+  LegalQuestionResponse,
+  LoginStepResponse,
   MultimodalQuestionResponse,
   PartnerEscalationItem,
   PartnerMetrics,
+  SecuritySettingsData,
+  TwoFactorEnrollConfirmResponse,
+  UserProfile,
+  UserRole,
+  UserSessionItem,
 } from "./types";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
 
-/**
- * Réponses de démonstration pré-validées par juristes (fallback fluide si backend déconnecté)
- */
+const DEFAULT_REST_TIMEOUT_MS = 15000;
+const AI_REQUEST_TIMEOUT_MS = 25000;
+const MULTIMODAL_REQUEST_TIMEOUT_MS = 90000;
+
+const CITIZEN_SESSION_KEY = "lexbenin_citizen_session_id";
+
+/** Jeton CSRF conservé uniquement en mémoire (jamais en localStorage/sessionStorage). */
+let inMemoryCsrfToken = "";
+
+export function setCsrfToken(token: string | null | undefined): void {
+  inMemoryCsrfToken = token ? token.trim() : "";
+}
+
+export function getCsrfToken(): string {
+  return inMemoryCsrfToken;
+}
+
+/** Génère ou récupère un identifiant anonyme éphémère par session navigateur pour isoler les échanges citoyens. */
+export function getCitizenSessionId(): string {
+  if (typeof window === "undefined") return "web_citizen";
+  try {
+    let existing = window.sessionStorage.getItem(CITIZEN_SESSION_KEY);
+    if (!existing) {
+      existing =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `cit-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      window.sessionStorage.setItem(CITIZEN_SESSION_KEY, existing);
+    }
+    return existing;
+  } catch {
+    return "web_citizen";
+  }
+}
+
+export function resetCitizenSessionId(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(CITIZEN_SESSION_KEY);
+  } catch {
+    // Ignorer
+  }
+}
+
 const MOCK_LEGAL_DATABASE: Record<string, Partial<LegalQuestionResponse>> = {
   photo: {
     statut_legal: "interdit",
@@ -51,12 +102,6 @@ const MOCK_LEGAL_DATABASE: Record<string, Partial<LegalQuestionResponse>> = {
   },
 };
 
-const DEFAULT_REST_TIMEOUT_MS = 15000;
-const AI_REQUEST_TIMEOUT_MS = 25000;
-
-/**
- * Exécute une requête HTTP avec un timeout contrôlé afin d'éviter les blocages réseau.
- */
 async function fetchWithTimeout(
   input: RequestInfo | URL,
   init: RequestInit = {},
@@ -65,15 +110,54 @@ async function fetchWithTimeout(
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(input, { ...init, signal: controller.signal });
+    return await fetch(input, {
+      credentials: "include",
+      ...init,
+      signal: controller.signal,
+    });
   } finally {
     clearTimeout(timeoutId);
   }
 }
 
-/**
- * Interroge l'API RAG de LexBénin avec gestion de timeout et secours local.
- */
+function authMutationHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const headers: Record<string, string> = { ...extra };
+  if (inMemoryCsrfToken) {
+    headers["X-CSRF-Token"] = inMemoryCsrfToken;
+  }
+  return headers;
+}
+
+async function extractApiError(res: Response, fallback: string): Promise<string> {
+  try {
+    const data = (await res.json()) as { detail?: string; message?: string };
+    return data?.detail || data?.message || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/** Erreur levée lorsque la session partenaire/admin est absente, expirée ou refusée. */
+export class PartnerAuthError extends Error {
+  statusCode: number;
+
+  constructor(message = "Authentification requise.", statusCode = 401) {
+    super(message);
+    this.name = "PartnerAuthError";
+    this.statusCode = statusCode;
+  }
+}
+
+function assertAuthorized(res: Response, defaultMessage = "Session expirée ou accès refusé."): void {
+  if (res.status === 401 || res.status === 403) {
+    throw new PartnerAuthError(defaultMessage, res.status);
+  }
+}
+
+// =============================================================================
+// 1. ENDPOINTS CITOYENS PUBLICS
+// =============================================================================
+
 export async function askLegalQuestion(
   request: LegalQuestionRequest
 ): Promise<LegalQuestionResponse> {
@@ -82,12 +166,10 @@ export async function askLegalQuestion(
       `${API_BASE_URL}/legal/ask`,
       {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           question: request.question,
-          user_id: request.user_id || "web_citizen",
+          user_id: request.user_id || getCitizenSessionId(),
           channel: request.channel || "WEB",
         }),
       },
@@ -98,7 +180,7 @@ export async function askLegalQuestion(
       return (await res.json()) as LegalQuestionResponse;
     }
   } catch {
-    // En cas de non-réponse du serveur backend, activation du fallback de secours
+    // Bascule sur le secours hors-ligne ci-dessous
   }
 
   if (process.env.NODE_ENV === "test") {
@@ -109,9 +191,7 @@ export async function askLegalQuestion(
     } else if (qLower.includes("chiffr") || qLower.includes("crypt") || qLower.includes("email")) {
       matchedKey = "chiffrement";
     }
-
     const mock = MOCK_LEGAL_DATABASE[matchedKey];
-
     return {
       interaction_id: `demo-${Date.now()}`,
       statut_legal: mock.statut_legal || "interdit",
@@ -145,9 +225,9 @@ const DEFAULT_FAQ: FAQItem[] = [
   {
     question: "Qu'est-ce que LexBénin et quelle est sa mission ?",
     reponse:
-      "LexBénin est un service civique d'intérêt général dédié à la vulgarisation et à la prévention juridique autour du Code du numérique béninois (Loi N° 2017-20 modifiée). Notre mission est de rendre le droit numérique compréhensible et accessible à chaque citoyen, professionnel et étudiant afin de prévenir les infractions et sécuriser leurs usages quotidiens.",
-    resume:
       "LexBénin est un service civique d'intérêt général dédié à la vulgarisation et à la prévention juridique autour du Code du numérique béninois (Loi N° 2017-20 modifiée).",
+    resume:
+      "LexBénin est un service civique d'intérêt général dédié à la vulgarisation et à la prévention juridique autour du Code du numérique béninois.",
     categorie: "Général & Mission",
     statut_legal: "autorisé",
     article: "Loi N° 2017-20 modifiée",
@@ -199,9 +279,9 @@ const DEFAULT_FAQ: FAQItem[] = [
   {
     question: "Comment mes données personnelles et ma vie privée sont-elles protégées (APDP) ?",
     reponse:
-      "LexBénin applique les normes les plus strictes de l'Autorité de Protection des Données Personnelles (APDP) du Bénin. Vos identifiants et numéros de téléphone sont pseudonymisés par empreinte cryptographique SHA-256 (user_hash). Aucune donnée nominative n'est stockée en clair, aucune donnée n'est commercialisée, et vos échanges ne servent pas à entraîner des modèles d'IA publics.",
+      "LexBénin applique les normes les plus strictes de l'Autorité de Protection des Données Personnelles (APDP) du Bénin. Vos identifiants et numéros de téléphone sont pseudonymisés par empreinte cryptographique HMAC-SHA256 (user_hash). Aucune donnée nominative n'est stockée en clair, aucune donnée n'est commercialisée, et vos échanges ne servent pas à entraîner des modèles d'IA publics.",
     resume:
-      "Conformité APDP stricte : anonymisation irréversible SHA-256, zéro revente de données et zéro entraînement public sur vos messages.",
+      "Conformité APDP stricte : pseudonymisation irréversible HMAC-SHA256, zéro revente de données et zéro entraînement public sur vos messages.",
     categorie: "Confidentialité & APDP",
     statut_legal: "autorisé",
     actionLabel: "Consulter la charte de confidentialité",
@@ -251,41 +331,28 @@ const DEFAULT_FAQ: FAQItem[] = [
   },
 ];
 
-/**
- * Récupère la foire aux questions officielle (avec fallback local pré-validé).
- */
 export async function fetchFAQ(): Promise<FAQItem[]> {
   try {
-    const res = await fetchWithTimeout(`${API_BASE_URL}/legal/faq`, {
-      method: "GET",
-    });
-
+    const res = await fetchWithTimeout(`${API_BASE_URL}/legal/faq`, { method: "GET" });
     if (res.ok) {
       const data = (await res.json()) as FAQItem[];
-      if (Array.isArray(data) && data.length > 0) {
-        return data;
-      }
+      if (Array.isArray(data) && data.length > 0) return data;
     }
   } catch {
-    // Fallback local
+    // Fallback local pour FAQ statique uniquement
   }
   return DEFAULT_FAQ;
 }
 
-/**
- * Envoie une demande d'escalade vers un juriste référent (Barreau du Bénin / Clinique UAC).
- */
-export async function createEscalation(
-  data: EscalationRequest
-): Promise<EscalationResponse> {
+export async function createEscalation(data: EscalationRequest): Promise<EscalationResponse> {
   const refCode = `#BEN-2026-${Math.floor(1000 + Math.random() * 9000)}`;
-
   try {
     const res = await fetchWithTimeout(`${API_BASE_URL}/legal/escalate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         interaction_id: data.interaction_id || null,
+        interaction_token: data.interaction_token || null,
         citizen_contact: data.citizen_contact,
         question_summary: data.question_summary,
         reason: data.reason || "ZONE_GRISE",
@@ -301,8 +368,13 @@ export async function createEscalation(
         message: resp.message || "Votre demande a été transmise à notre juriste référent.",
       };
     }
-  } catch {
-    // Fallback local
+    if (res.status >= 400 && res.status < 500) {
+      throw new Error(await extractApiError(res, "Impossible d'enregistrer votre demande."));
+    }
+  } catch (err) {
+    if (err instanceof Error && process.env.NODE_ENV !== "test") {
+      throw err;
+    }
   }
 
   return {
@@ -313,9 +385,6 @@ export async function createEscalation(
   };
 }
 
-/**
- * Soumet un vote de satisfaction ou un signalement citoyen.
- */
 export async function submitFeedback(
   data: CitizenFeedbackRequest
 ): Promise<{ status: string; message: string }> {
@@ -325,20 +394,15 @@ export async function submitFeedback(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
     });
-
     if (res.ok) {
       return (await res.json()) as { status: string; message: string };
     }
   } catch {
-    // Fallback silencieux
+    // Ignorer hors-ligne
   }
-
   return { status: "success", message: "Merci pour votre contribution citoyenne." };
 }
 
-/**
- * Consomme le flux Server-Sent Events (SSE) avec gestion d'étapes et tokens progressifs.
- */
 export async function askLegalQuestionStream(
   request: LegalQuestionRequest,
   handlers: {
@@ -357,7 +421,7 @@ export async function askLegalQuestionStream(
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           question: request.question,
-          user_id: request.user_id || "web_citizen",
+          user_id: request.user_id || getCitizenSessionId(),
           channel: request.channel || "WEB",
         }),
       },
@@ -383,9 +447,8 @@ export async function askLegalQuestionStream(
       for (const line of lines) {
         const trimmed = line.trim();
         if (!trimmed.startsWith("data: ")) continue;
-        const payloadStr = trimmed.slice(6);
         try {
-          const event = JSON.parse(payloadStr);
+          const event = JSON.parse(trimmed.slice(6));
           if (event.type === "status" && handlers.onStatus) {
             handlers.onStatus(event.message || "Recherche dans le Code du numérique...");
           } else if (event.type === "sources" && handlers.onSources) {
@@ -403,14 +466,13 @@ export async function askLegalQuestionStream(
       }
     }
   } catch (err) {
-    // Si le streaming échoue (ex: proxy ou offline), basculer sur le fallback avec simulation progressive
     try {
       if (handlers.onStatus) {
         handlers.onStatus("Recherche dans le Code du numérique...");
       }
       const fallbackResponse = await askLegalQuestion(request);
 
-      if (handlers.onSources && fallbackResponse.articles_cites && fallbackResponse.articles_cites.length > 0) {
+      if (handlers.onSources && fallbackResponse.articles_cites?.length > 0) {
         handlers.onSources(fallbackResponse.articles_cites);
       }
 
@@ -436,85 +498,6 @@ export async function askLegalQuestionStream(
   }
 }
 
-/**
- * Données de secours pour l'espace partenaire juridique
- */
-const DEMO_PARTNER_ESCALATIONS: PartnerEscalationItem[] = [
-  {
-    id: "e0a1b2c3-d4e5-4a6b-8c7d-9e0f1a2b3c4d",
-    reference_number: "#BEN-2026-0842",
-    citizen_contact: "+229 97 00 12 34",
-    question_summary: "Atteinte à l'image & Trucage IA (Deepfake WhatsApp) menaçant un élève.",
-    reason: "ZONE_GRISE",
-    status: "PENDING",
-    assigned_jurist: "Me Karen Houndété",
-    jurist_response: null,
-    created_at: "2026-11-09T14:15:00Z",
-    resolved_at: null,
-    interaction_context: {
-      statut_legal: "à risque",
-      articles_cites: ["Article 552", "Article 558"],
-      explication_vulgarisee:
-        "Le montage ou la diffusion d'images truquées sans consentement constitue un délit sévèrement puni par le Code du numérique.",
-    },
-  },
-  {
-    id: "f1b2c3d4-e5f6-4b7c-9d8e-0f1a2b3c4d5e",
-    reference_number: "#BEN-2026-0839",
-    citizen_contact: "+229 95 11 22 33",
-    question_summary: "Usurpation d'identité et extorsion de fonds via compte Mobile Money piraté.",
-    reason: "ZONE_GRISE",
-    status: "IN_REVIEW",
-    assigned_jurist: "Me Karen Houndété",
-    jurist_response: "Prise en charge effectuée. Dossier en cours d'instruction avec l'OCRC.",
-    created_at: "2026-11-09T11:30:00Z",
-    resolved_at: null,
-    interaction_context: {
-      statut_legal: "interdit",
-      articles_cites: ["Article 558", "Article 570"],
-      explication_vulgarisee:
-        "L'usurpation d'identité pour extorquer des fonds constitue une infraction criminelle passible d'emprisonnement ferme.",
-    },
-  },
-  {
-    id: "a2b3c4d5-e6f7-4c8d-0e1f-1a2b3c4d5e6f",
-    reference_number: "#BEN-2026-0798",
-    citizen_contact: "citoyen@lexbenin.bj",
-    question_summary:
-      "Refus de suppression de données nominatives par une plateforme marchande après demande écrite.",
-    reason: "DEMANDE_USAGER",
-    status: "RESOLVED",
-    assigned_jurist: "Clinique Juridique UAC",
-    jurist_response:
-      "Mise en demeure rédigée selon l'Article 384 du Code du numérique. Données effacées avec succès.",
-    created_at: "2026-11-08T09:20:00Z",
-    resolved_at: "2026-11-08T15:45:00Z",
-    interaction_context: {
-      statut_legal: "autorisé",
-      articles_cites: ["Article 384"],
-      explication_vulgarisee:
-        "Le droit à l'effacement et à l'oubli numérique est garanti par l'APDP.",
-    },
-  },
-];
-
-const DEMO_PARTNER_METRICS: PartnerMetrics = {
-  total_escalations: 148,
-  pending_escalations: 24,
-  in_review_escalations: 18,
-  resolved_escalations: 106,
-  average_sla_hours: 3.4,
-  accuracy_rate: 96.4,
-  zero_hallucination_rate: 99.1,
-  escalation_rate: 8.2,
-  active_jurists_count: 7,
-};
-
-const MULTIMODAL_REQUEST_TIMEOUT_MS = 90000;
-
-/**
- * Envoie un fichier audio (note vocale) ou image (capture d'écran) pour analyse juridique multimodale.
- */
 export async function askLegalQuestionMultimodal(
   file: File | Blob,
   textPrompt?: string,
@@ -530,25 +513,18 @@ export async function askLegalQuestionMultimodal(
   try {
     const formData = new FormData();
     const fileName =
-      file instanceof File
-        ? file.name
-        : isAudio
-        ? "voice_record.webm"
-        : "capture.png";
+      file instanceof File ? file.name : isAudio ? "voice_record.webm" : "capture.png";
 
     formData.append("file", file, fileName);
     if (textPrompt && textPrompt.trim()) {
       formData.append("text_prompt", textPrompt.trim());
     }
     formData.append("channel", channel);
-    formData.append("user_id", "web_citizen");
+    formData.append("user_id", getCitizenSessionId());
 
     const res = await fetchWithTimeout(
       `${API_BASE_URL}/legal/ask/multimodal`,
-      {
-        method: "POST",
-        body: formData,
-      },
+      { method: "POST", body: formData },
       MULTIMODAL_REQUEST_TIMEOUT_MS
     );
 
@@ -556,19 +532,11 @@ export async function askLegalQuestionMultimodal(
       return (await res.json()) as MultimodalQuestionResponse;
     }
 
-    try {
-      const errBody = (await res.json()) as { detail?: string };
-      if (errBody?.detail) {
-        errorDetail = errBody.detail;
-      }
-    } catch {
-      // Conserver le message par défaut si la réponse erreur n'est pas en JSON
-    }
+    errorDetail = await extractApiError(res, errorDetail);
   } catch {
-    // Erreur réseau ou dépassement de délai
+    // Erreur réseau ou timeout
   }
 
-  // Si l'usager a aussi saisi une question écrite, on répond honnêtement à sa vraie question
   if (textPrompt && textPrompt.trim()) {
     const baseResponse = await askLegalQuestion({
       question: textPrompt.trim(),
@@ -583,135 +551,282 @@ export async function askLegalQuestionMultimodal(
   throw new Error(errorDetail);
 }
 
-const PARTNER_KEY_STORAGE = "lexbenin_partner_key";
+// =============================================================================
+// 2. AUTHENTIFICATION, 2FA, INVITATIONS, SESSIONS & RBAC
+// =============================================================================
 
-/** Erreur levée quand la clé d'accès partenaire est absente ou refusée par l'API. */
-export class PartnerAuthError extends Error {
-  constructor(message = "Clé d'accès partenaire invalide.") {
-    super(message);
-    this.name = "PartnerAuthError";
+export async function loginStep(payload: {
+  identifier: string;
+  password: string;
+  remember_me?: boolean;
+}): Promise<LoginStepResponse> {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Identifiant ou mot de passe incorrect."));
+  }
+  const data = (await res.json()) as LoginStepResponse;
+  if (data.csrf_token) setCsrfToken(data.csrf_token);
+  return data;
+}
+
+export async function confirm2faEnrollment(
+  code: string
+): Promise<TwoFactorEnrollConfirmResponse> {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/auth/2fa/enroll/confirm`, {
+    method: "POST",
+    headers: authMutationHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ code }),
+  });
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Code OTP invalide ou expiré."));
+  }
+  const data = (await res.json()) as TwoFactorEnrollConfirmResponse;
+  if (data.csrf_token) setCsrfToken(data.csrf_token);
+  return data;
+}
+
+export async function verify2faChallenge(code: string): Promise<LoginStepResponse> {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/auth/2fa/challenge`, {
+    method: "POST",
+    headers: authMutationHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ code }),
+  });
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Code de vérification invalide ou expiré."));
+  }
+  const data = (await res.json()) as LoginStepResponse;
+  if (data.csrf_token) setCsrfToken(data.csrf_token);
+  return data;
+}
+
+export async function resend2faOtp(): Promise<{ message: string; dev_otp_code?: string | null }> {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/auth/2fa/resend`, {
+    method: "POST",
+    headers: authMutationHeaders(),
+  });
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Impossible de renvoyer le code."));
+  }
+  return (await res.json()) as { message: string; dev_otp_code?: string | null };
+}
+
+export async function fetchCurrentAuth(): Promise<LoginStepResponse | null> {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/auth/me`, { method: "GET" });
+  if (res.status === 401 || res.status === 403) {
+    setCsrfToken("");
+    return null;
+  }
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Erreur de vérification de session."));
+  }
+  const data = (await res.json()) as LoginStepResponse;
+  if (data.csrf_token) setCsrfToken(data.csrf_token);
+  return data;
+}
+
+export async function logoutCurrentSession(): Promise<void> {
+  try {
+    await fetchWithTimeout(`${API_BASE_URL}/auth/logout`, {
+      method: "POST",
+      headers: authMutationHeaders(),
+    });
+  } finally {
+    setCsrfToken("");
   }
 }
 
-/** Lit la clé partenaire conservée pour la durée de l'onglet (sessionStorage). */
-export function getPartnerKey(): string {
-  if (typeof window === "undefined") return "";
-  return window.sessionStorage.getItem(PARTNER_KEY_STORAGE) ?? "";
+export async function logoutAllOtherSessions(keepCurrent = true): Promise<number> {
+  const res = await fetchWithTimeout(
+    `${API_BASE_URL}/auth/logout-all?keep_current=${keepCurrent ? "true" : "false"}`,
+    {
+      method: "POST",
+      headers: authMutationHeaders(),
+    }
+  );
+  assertAuthorized(res);
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Impossible de révoquer les sessions."));
+  }
+  if (!keepCurrent) setCsrfToken("");
+  const data = (await res.json()) as { revoked_count: number };
+  return data.revoked_count;
 }
 
-/** Mémorise la clé partenaire pour la session de l'onglet courant. */
-export function setPartnerKey(key: string): void {
-  if (typeof window !== "undefined") window.sessionStorage.setItem(PARTNER_KEY_STORAGE, key.trim());
+export async function updateMyProfile(payload: {
+  full_name: string;
+  phone?: string | null;
+  organization?: string | null;
+}): Promise<UserProfile> {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/auth/me`, {
+    method: "PATCH",
+    headers: authMutationHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(payload),
+  });
+  assertAuthorized(res);
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Impossible de mettre à jour le profil."));
+  }
+  return (await res.json()) as UserProfile;
 }
 
-/** Supprime la clé partenaire (déconnexion ou clé refusée). */
-export function clearPartnerKey(): void {
-  if (typeof window !== "undefined") window.sessionStorage.removeItem(PARTNER_KEY_STORAGE);
+export async function changeMyPassword(payload: {
+  current_password: string;
+  new_password: string;
+}): Promise<{ revoked_other_sessions: number }> {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/auth/change-password`, {
+    method: "POST",
+    headers: authMutationHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(payload),
+  });
+  assertAuthorized(res);
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Échec du changement de mot de passe."));
+  }
+  return (await res.json()) as { revoked_other_sessions: number };
 }
 
-function partnerHeaders(extra: Record<string, string> = {}): Record<string, string> {
-  return { ...extra, "X-Partner-Key": getPartnerKey() };
+export async function regenerateBackupCodes(currentPassword: string): Promise<string[]> {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/auth/2fa/backup-codes/regenerate`, {
+    method: "POST",
+    headers: authMutationHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ current_password: currentPassword }),
+  });
+  assertAuthorized(res);
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Impossible de régénérer les codes de secours."));
+  }
+  const data = (await res.json()) as { backup_codes: string[] };
+  return data.backup_codes;
 }
 
-function assertPartnerAuthorized(res: Response): void {
-  if (res.status === 401 || res.status === 403 || res.status === 503) {
-    clearPartnerKey();
-    throw new PartnerAuthError(
-      res.status === 503 ? "Espace partenaire indisponible." : "Clé d'accès partenaire invalide."
-    );
+export async function fetchMySessions(): Promise<UserSessionItem[]> {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/auth/sessions`, { method: "GET" });
+  assertAuthorized(res);
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Impossible de charger vos sessions."));
+  }
+  return (await res.json()) as UserSessionItem[];
+}
+
+export async function revokeMySession(sessionId: string): Promise<void> {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/auth/sessions/${sessionId}`, {
+    method: "DELETE",
+    headers: authMutationHeaders(),
+  });
+  assertAuthorized(res);
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Impossible de révoquer cette session."));
   }
 }
 
-/**
- * Récupère les dossiers d'escalade citoyenne pour l'espace partenaire (Barreau du Bénin & Clinique UAC).
- */
+export async function verifyInvitationToken(token: string): Promise<InvitationVerifyData> {
+  const res = await fetchWithTimeout(
+    `${API_BASE_URL}/auth/invitations/verify?token=${encodeURIComponent(token)}`,
+    { method: "GET" }
+  );
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Lien d'invitation invalide ou expiré."));
+  }
+  return (await res.json()) as InvitationVerifyData;
+}
+
+export async function acceptInvitation(payload: {
+  token: string;
+  email: string;
+  username: string;
+  full_name: string;
+  phone?: string;
+  organization?: string;
+  password: string;
+}): Promise<{ status: string; message: string; username: string; email: string }> {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/auth/invitations/accept`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Impossible d'activer l'invitation."));
+  }
+  return (await res.json()) as { status: string; message: string; username: string; email: string };
+}
+
+export async function requestPasswordReset(
+  email: string
+): Promise<{ message: string; dev_reset_url?: string | null }> {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/auth/password-reset/request`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Erreur lors de la demande de réinitialisation."));
+  }
+  return (await res.json()) as { message: string; dev_reset_url?: string | null };
+}
+
+export async function confirmPasswordReset(payload: {
+  token: string;
+  email: string;
+  new_password: string;
+}): Promise<{ message: string }> {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/auth/password-reset/confirm`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Impossible de réinitialiser le mot de passe."));
+  }
+  return (await res.json()) as { message: string };
+}
+
+// =============================================================================
+// 3. ESPACE PARTENAIRE & ADMINISTRATION (Zéro fallback démo silencieux)
+// =============================================================================
+
 export async function fetchPartnerEscalations(
   statusFilter?: string,
   search?: string
 ): Promise<PartnerEscalationItem[]> {
-  try {
-    const params = new URLSearchParams();
-    if (statusFilter && statusFilter !== "ALL") {
-      params.append("status_filter", statusFilter);
-    }
-    if (search && search.trim()) {
-      params.append("search", search.trim());
-    }
-
-    const url = `${API_BASE_URL}/legal/partner/escalations?${params.toString()}`;
-    const res = await fetchWithTimeout(url, { headers: partnerHeaders() });
-    assertPartnerAuthorized(res);
-
-    if (res.ok) {
-      return (await res.json()) as PartnerEscalationItem[];
-    }
-  } catch (error) {
-    if (error instanceof PartnerAuthError) throw error;
-    // Fallback local
-  }
-
-  // Filtrage local si backend déconnecté
-  let filtered = [...DEMO_PARTNER_ESCALATIONS];
+  const params = new URLSearchParams();
   if (statusFilter && statusFilter !== "ALL") {
-    filtered = filtered.filter((item) => item.status === statusFilter);
+    params.append("status_filter", statusFilter);
   }
   if (search && search.trim()) {
-    const q = search.toLowerCase().trim();
-    filtered = filtered.filter(
-      (item) =>
-        item.citizen_contact.toLowerCase().includes(q) ||
-        item.question_summary.toLowerCase().includes(q) ||
-        item.reference_number.toLowerCase().includes(q)
-    );
+    params.append("search", search.trim());
   }
-  return filtered;
+
+  const query = params.toString();
+  const url = `${API_BASE_URL}/legal/partner/escalations${query ? `?${query}` : ""}`;
+  const res = await fetchWithTimeout(url, { method: "GET" });
+  assertAuthorized(res);
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Impossible de charger les dossiers d'escalade."));
+  }
+  return (await res.json()) as PartnerEscalationItem[];
 }
 
-/**
- * Met à jour le statut et la réponse juriste d'une escalade.
- */
 export async function updatePartnerEscalation(
   escalationId: string,
   data: Partial<Pick<PartnerEscalationItem, "status" | "assigned_jurist" | "jurist_response">>
 ): Promise<PartnerEscalationItem> {
-  try {
-    const res = await fetchWithTimeout(`${API_BASE_URL}/legal/partner/escalations/${escalationId}`, {
+  const res = await fetchWithTimeout(
+    `${API_BASE_URL}/legal/partner/escalations/${escalationId}`,
+    {
       method: "PATCH",
-      headers: partnerHeaders({ "Content-Type": "application/json" }),
+      headers: authMutationHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(data),
-    });
-    assertPartnerAuthorized(res);
-    if (res.ok) {
-      return (await res.json()) as PartnerEscalationItem;
     }
-  } catch (error) {
-    if (error instanceof PartnerAuthError) throw error;
-    // Fallback local
+  );
+  assertAuthorized(res, "Action non autorisée pour votre rôle ou session expirée.");
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Impossible de mettre à jour le dossier."));
   }
-
-  const existingIndex = DEMO_PARTNER_ESCALATIONS.findIndex((i) => i.id === escalationId);
-  if (existingIndex >= 0) {
-    const updated = {
-      ...DEMO_PARTNER_ESCALATIONS[existingIndex],
-      ...data,
-      resolved_at: data.status === "RESOLVED" ? new Date().toISOString() : null,
-    };
-    DEMO_PARTNER_ESCALATIONS[existingIndex] = updated;
-    return updated;
-  }
-
-  return {
-    id: escalationId,
-    reference_number: "#BEN-2026-MOCK",
-    citizen_contact: "+229 97 00 00 00",
-    question_summary: "Dossier mis à jour en local",
-    reason: "DEMANDE_USAGER",
-    status: data.status || "IN_REVIEW",
-    assigned_jurist: data.assigned_jurist || "Juriste Référent",
-    jurist_response: data.jurist_response || null,
-    created_at: new Date().toISOString(),
-    resolved_at: data.status === "RESOLVED" ? new Date().toISOString() : null,
-  };
+  return (await res.json()) as PartnerEscalationItem;
 }
 
 interface RawPartnerMetricsResponse {
@@ -729,60 +844,210 @@ interface RawPartnerMetricsResponse {
   escalation_rate?: number;
   grey_zone_escalation_rate?: number;
   active_jurists_count?: number;
+  total_indexed_articles?: number;
+  active_law_reference?: string;
 }
 
-/**
- * Harmonise les métriques renvoyées par l'API FastAPI (PartnerMetricsResponse) avec le modèle frontend.
- */
 function normalizePartnerMetrics(raw: RawPartnerMetricsResponse): PartnerMetrics {
   return {
-    total_escalations:
-      raw.total_escalations ?? raw.monthly_requests ?? DEMO_PARTNER_METRICS.total_escalations,
-    pending_escalations:
-      raw.pending_escalations ??
-      raw.pending_audits_count ??
-      DEMO_PARTNER_METRICS.pending_escalations,
-    in_review_escalations:
-      raw.in_review_escalations ?? DEMO_PARTNER_METRICS.in_review_escalations,
-    resolved_escalations:
-      raw.resolved_escalations ?? DEMO_PARTNER_METRICS.resolved_escalations,
-    average_sla_hours:
-      raw.average_sla_hours ??
-      raw.sla_average_hours ??
-      DEMO_PARTNER_METRICS.average_sla_hours,
-    accuracy_rate: raw.accuracy_rate ?? DEMO_PARTNER_METRICS.accuracy_rate,
+    total_escalations: raw.total_escalations ?? raw.monthly_requests ?? 0,
+    pending_escalations: raw.pending_escalations ?? raw.pending_audits_count ?? 0,
+    in_review_escalations: raw.in_review_escalations ?? 0,
+    resolved_escalations: raw.resolved_escalations ?? 0,
+    average_sla_hours: raw.average_sla_hours ?? raw.sla_average_hours ?? 0,
+    accuracy_rate: raw.accuracy_rate ?? 100,
     zero_hallucination_rate:
-      raw.zero_hallucination_rate ??
-      raw.citation_verification_rate ??
-      DEMO_PARTNER_METRICS.zero_hallucination_rate,
-    escalation_rate:
-      raw.escalation_rate ??
-      raw.grey_zone_escalation_rate ??
-      DEMO_PARTNER_METRICS.escalation_rate,
-    active_jurists_count:
-      raw.active_jurists_count ?? DEMO_PARTNER_METRICS.active_jurists_count,
+      raw.zero_hallucination_rate ?? raw.citation_verification_rate ?? 100,
+    escalation_rate: raw.escalation_rate ?? raw.grey_zone_escalation_rate ?? 0,
+    active_jurists_count: raw.active_jurists_count ?? 0,
+    total_indexed_articles: raw.total_indexed_articles,
+    active_law_reference: raw.active_law_reference,
   };
 }
 
-/**
- * Récupère les métriques globales pour l'espace juriste référent et l'audit.
- */
 export async function fetchPartnerMetrics(): Promise<PartnerMetrics> {
-  try {
-    const res = await fetchWithTimeout(`${API_BASE_URL}/legal/partner/metrics`, {
-      headers: partnerHeaders(),
-    });
-    assertPartnerAuthorized(res);
-
-    if (res.ok) {
-      const raw = (await res.json()) as RawPartnerMetricsResponse;
-      return normalizePartnerMetrics(raw);
-    }
-  } catch (error) {
-    if (error instanceof PartnerAuthError) throw error;
-    // Fallback local
+  const res = await fetchWithTimeout(`${API_BASE_URL}/legal/partner/metrics`, { method: "GET" });
+  assertAuthorized(res);
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Impossible de charger les indicateurs d'audit."));
   }
-
-  return DEMO_PARTNER_METRICS;
+  const raw = (await res.json()) as RawPartnerMetricsResponse;
+  return normalizePartnerMetrics(raw);
 }
 
+export async function fetchAdminUsers(
+  roleFilter?: string,
+  search?: string
+): Promise<AdminUserItem[]> {
+  const params = new URLSearchParams();
+  if (roleFilter && roleFilter !== "ALL") params.append("role_filter", roleFilter);
+  if (search && search.trim()) params.append("search", search.trim());
+  const q = params.toString();
+  const res = await fetchWithTimeout(`${API_BASE_URL}/admin/users${q ? `?${q}` : ""}`, {
+    method: "GET",
+  });
+  assertAuthorized(res);
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Impossible de charger les comptes."));
+  }
+  return (await res.json()) as AdminUserItem[];
+}
+
+export async function createAdminUserAndInvite(payload: {
+  email: string;
+  username: string;
+  role: UserRole;
+  organization?: string;
+  full_name?: string;
+}): Promise<AdminUserInviteResult> {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/admin/users`, {
+    method: "POST",
+    headers: authMutationHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(payload),
+  });
+  assertAuthorized(res);
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Impossible de créer et inviter le compte."));
+  }
+  return (await res.json()) as AdminUserInviteResult;
+}
+
+export async function updateAdminUser(
+  userId: string,
+  payload: { role?: UserRole; is_active?: boolean; organization?: string; full_name?: string }
+): Promise<UserProfile> {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/admin/users/${userId}`, {
+    method: "PATCH",
+    headers: authMutationHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(payload),
+  });
+  assertAuthorized(res);
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Impossible de modifier le compte."));
+  }
+  return (await res.json()) as UserProfile;
+}
+
+export async function resendAdminUserInvite(userId: string): Promise<AdminUserInviteResult> {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/admin/users/${userId}/resend-invite`, {
+    method: "POST",
+    headers: authMutationHeaders(),
+  });
+  assertAuthorized(res);
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Impossible de renvoyer l'invitation."));
+  }
+  return (await res.json()) as AdminUserInviteResult;
+}
+
+export async function adminSendPasswordReset(
+  userId: string
+): Promise<{ message: string; dev_reset_url?: string | null }> {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/admin/users/${userId}/send-reset`, {
+    method: "POST",
+    headers: authMutationHeaders(),
+  });
+  assertAuthorized(res);
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Impossible d'envoyer le lien de réinitialisation."));
+  }
+  return (await res.json()) as { message: string; dev_reset_url?: string | null };
+}
+
+export async function fetchAdminUserSessions(
+  userId: string,
+  includeRevoked = false
+): Promise<UserSessionItem[]> {
+  const res = await fetchWithTimeout(
+    `${API_BASE_URL}/admin/users/${userId}/sessions?include_revoked=${includeRevoked ? "true" : "false"}`,
+    { method: "GET" }
+  );
+  assertAuthorized(res);
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Impossible de charger les sessions du compte."));
+  }
+  return (await res.json()) as UserSessionItem[];
+}
+
+export async function forceRevokeAdminSession(sessionId: string): Promise<void> {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/admin/sessions/${sessionId}`, {
+    method: "DELETE",
+    headers: authMutationHeaders(),
+  });
+  assertAuthorized(res);
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Impossible de révoquer la session."));
+  }
+}
+
+export async function fetchAuditLogs(eventType = "ALL", limit = 80): Promise<AuditLogItem[]> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (eventType && eventType !== "ALL") params.append("event_type", eventType);
+  const res = await fetchWithTimeout(`${API_BASE_URL}/admin/audit-logs?${params.toString()}`, {
+    method: "GET",
+  });
+  assertAuthorized(res);
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Impossible de charger le journal d'audit."));
+  }
+  return (await res.json()) as AuditLogItem[];
+}
+
+export async function fetchSecuritySettings(): Promise<SecuritySettingsData> {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/admin/security-settings`, {
+    method: "GET",
+  });
+  assertAuthorized(res);
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Accès réservé au super_admin."));
+  }
+  return (await res.json()) as SecuritySettingsData;
+}
+
+export async function updateSecuritySettings(
+  payload: Partial<SecuritySettingsData> & { clear_cookie_secure?: boolean }
+): Promise<SecuritySettingsData> {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/admin/security-settings`, {
+    method: "PATCH",
+    headers: authMutationHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(payload),
+  });
+  assertAuthorized(res);
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Impossible de mettre à jour la politique de sécurité."));
+  }
+  return (await res.json()) as SecuritySettingsData;
+}
+
+export async function uploadCorpusJson(file: File): Promise<{
+  status: string;
+  code_name: string;
+  official_reference: string;
+  total_articles: number;
+  created_articles: number;
+  updated_articles: number;
+}> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const res = await fetchWithTimeout(
+    `${API_BASE_URL}/legal/admin/corpus/upload`,
+    {
+      method: "POST",
+      headers: authMutationHeaders(),
+      body: formData,
+    },
+    60000
+  );
+  assertAuthorized(res);
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Échec de l'ingestion du corpus."));
+  }
+  return (await res.json()) as {
+    status: string;
+    code_name: string;
+    official_reference: string;
+    total_articles: number;
+    created_articles: number;
+    updated_articles: number;
+  };
+}
