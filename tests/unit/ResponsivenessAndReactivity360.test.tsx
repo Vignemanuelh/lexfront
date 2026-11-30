@@ -5,6 +5,7 @@ import PartenairePage from "@/app/partenaire/page";
 import FAQPage from "@/app/faq/page";
 import ChatInputBar from "@/components/chat/ChatInputBar";
 import { askLegalQuestionStream, askLegalQuestion } from "@/lib/api";
+import { AuthProvider } from "@/lib/auth";
 
 // Mock next/navigation
 vi.mock("next/navigation", () => ({
@@ -74,7 +75,21 @@ describe("360° Responsiveness & Reactivity Suite", () => {
 
   describe("1. Mobile Master-Detail Navigation on /partenaire", () => {
     it("handles mobile master-detail toggle seamlessly without scrolling offscreen", async () => {
-      const { container } = render(<PartenairePage />);
+      const { container } = render(
+        <AuthProvider
+          initialUser={{
+            id: "u-jurist-resp",
+            username: "karen.houndete",
+            email: "karen@lexbenin.bj",
+            full_name: "Me Karen Houndété",
+            role: "partner_jurist",
+            is_active: true,
+            created_at: "2026-11-01T00:00:00Z",
+          }}
+        >
+          <PartenairePage />
+        </AuthProvider>
+      );
 
       // Attendre le chargement des dossiers
       await waitFor(() => {
