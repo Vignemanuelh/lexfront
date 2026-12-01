@@ -22,9 +22,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   // Initialisation à partir du localStorage et des préférences système
   useEffect(() => {
-    const saved = localStorage.getItem("lexbenin-theme") as ThemeMode | null;
-    if (saved && ["system", "light", "dark"].includes(saved)) {
-      setThemeState(saved);
+    try {
+      if (typeof window !== "undefined" && typeof window.localStorage?.getItem === "function") {
+        const saved = window.localStorage.getItem("lexbenin-theme") as ThemeMode | null;
+        if (saved && ["system", "light", "dark"].includes(saved)) {
+          setThemeState(saved);
+        }
+      }
+    } catch {
+      // Ignorer erreurs de stockage
     }
   }, []);
 
