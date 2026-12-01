@@ -1,14 +1,14 @@
 # Multi-stage Dockerfile pour LexBénin Frontend (Next.js 15 Standalone)
 
 # Étape 1 : Dépendances
-FROM node:20-alpine AS deps
+FROM node:26-alpine AS deps
 WORKDIR /app
 RUN apk add --no-cache libc6-compat
 COPY package.json package-lock.json ./
 RUN npm ci
 
 # Étape 2 : Build
-FROM node:20-alpine AS builder
+FROM node:26-alpine AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
@@ -22,7 +22,7 @@ ENV NODE_ENV=production
 RUN npm run build
 
 # Étape 3 : Runner de production sécurisé
-FROM node:20-alpine AS runner
+FROM node:26-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production

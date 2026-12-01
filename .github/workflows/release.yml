@@ -30,7 +30,7 @@ jobs:
             || { echo "::error::Le tag $GITHUB_REF_NAME n'est pas sur main"; exit 1; }
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 26
           cache: npm
       - run: npm ci
       - run: npm run lint
