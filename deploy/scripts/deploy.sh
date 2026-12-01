@@ -3,7 +3,7 @@
 # Usage : deploy.sh <vX.Y.Z>
 set -euo pipefail
 
-APP_DIR="${APP_DIR:-/opt/lexfront}"
+APP_DIR="${APP_DIR:-/opt/lexbenin/prod/lexfront}"
 COMPOSE_FILE="docker-compose.prod.yml"
 IMAGES_ENV="$APP_DIR/.images.env"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-120}"
