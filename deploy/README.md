@@ -2,8 +2,8 @@
 
 ## 1. Sur le VPS
 ```bash
-git clone git@github.com:Vignemanuelh/lexfront.git /opt/lexfront
-cd /opt/lexfront
+git clone git@github.com:Vignemanuelh/lexfront.git /opt/lexbenin/prod/lexfront
+cd /opt/lexbenin/prod/lexfront
 cp deploy/images.env.example .images.env
 ```
 
@@ -20,4 +20,4 @@ sudo nginx -t && sudo systemctl reload nginx
 ```bash
 docker compose -f docker-compose.prod.yml up -d
 ```
-Un tag `vX.Y.Z` poussé sur `main` déclenche `release.yml` → build GHCR → SSH vers `/opt/lexfront/deploy/scripts/deploy.sh <tag>` (qui fait `git pull`, tire l'image et redémarre `lexfront` avec rollback automatique).
+Un tag `vX.Y.Z` poussé sur `main` déclenche `release.yml` → build GHCR → SSH vers `/opt/lexbenin/prod/lexfront/deploy/scripts/deploy.sh <tag>` (qui fait `git pull`, tire l'image et redémarre `lexfront` avec rollback automatique).
