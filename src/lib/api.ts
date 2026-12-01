@@ -23,7 +23,7 @@ import {
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
 
 const DEFAULT_REST_TIMEOUT_MS = 15000;
-const AI_REQUEST_TIMEOUT_MS = 25000;
+const AI_REQUEST_TIMEOUT_MS = 45000;
 const MULTIMODAL_REQUEST_TIMEOUT_MS = 90000;
 
 const CITIZEN_SESSION_KEY = "lexbenin_citizen_session_id";
