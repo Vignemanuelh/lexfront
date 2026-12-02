@@ -173,6 +173,53 @@ describe("Chat components (America.gov style)", () => {
         `/escalade?interaction_id=test-123&q=${encodeURIComponent("Transcription vocale sur un litige SaaS")}`
       );
     });
+
+    it("renders conversational greeting without verdict badge, escalation card or disclaimer, and handles suggestion click", () => {
+      const handleSelectSuggestion = vi.fn();
+      const convResponse: LegalQuestionResponse = {
+        interaction_id: "conv-123",
+        response_kind: "conversational",
+        statut_legal: null,
+        articles_cites: [],
+        explication_vulgarisee: "Bonjour ! Je suis LexBénin, votre assistant juridique.",
+        conseil_pratique: "",
+        avertissement_legal: "",
+        necessite_escalade: false,
+        sources: [],
+        suggestions: [
+          "Puis-je publier une photo sans accord ?",
+          "Est-il légal d'enregistrer un appel ?",
+        ],
+      };
+
+      render(
+        <ChatBubbleAssistant
+          content={convResponse.explication_vulgarisee}
+          legalResponse={convResponse}
+          onSelectSuggestion={handleSelectSuggestion}
+        />
+      );
+
+      expect(
+        screen.getByText(/Bonjour ! Je suis LexBénin, votre assistant juridique\./i)
+      ).toBeInTheDocument();
+      expect(screen.queryByTestId("verdict-badge")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("law-article-box")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("practical-advice")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("legal-disclaimer")).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /Parler à un juriste/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Réponse utile/i })).not.toBeInTheDocument();
+
+      const suggestionsBox = screen.getByTestId("conversational-suggestions");
+      expect(suggestionsBox).toBeInTheDocument();
+      const suggestionBtn = screen.getByRole("button", {
+        name: /Puis-je publier une photo sans accord \?/i,
+      });
+      fireEvent.click(suggestionBtn);
+      expect(handleSelectSuggestion).toHaveBeenCalledWith(
+        "Puis-je publier une photo sans accord ?"
+      );
+    });
   });
 
   describe("ChatInputBar", () => {

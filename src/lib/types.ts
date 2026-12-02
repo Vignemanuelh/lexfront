@@ -116,6 +116,12 @@ export interface AuditLogItem {
   created_at: string;
 }
 
+export type InteractionKind =
+  | "legal_analysis"
+  | "conversational"
+  | "clarification_needed"
+  | "out_of_scope";
+
 export interface LegalQuestionRequest {
   question: string;
   user_id?: string;
@@ -132,13 +138,15 @@ export interface LegalSourceCitation {
 export interface LegalQuestionResponse {
   interaction_id: string;
   interaction_token?: string | null;
-  statut_legal: LegalStatus;
+  response_kind?: InteractionKind;
+  statut_legal: LegalStatus | null;
   articles_cites: string[];
   explication_vulgarisee: string;
   conseil_pratique: string;
   avertissement_legal: string;
   necessite_escalade: boolean;
   sources?: LegalSourceCitation[];
+  suggestions?: string[];
   extracted_content?: string;
 }
 

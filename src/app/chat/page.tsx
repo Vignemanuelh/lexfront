@@ -194,7 +194,7 @@ function ChatContent() {
 
     setMessages((prev) => [...prev, userMsg]);
     setIsLoading(true);
-    setStatusMessage("Recherche dans les 646 articles du Code du numérique...");
+    setStatusMessage("Analyse de votre message...");
 
     let streamedContent = "";
     let isStreamStarted = false;
@@ -400,6 +400,7 @@ function ChatContent() {
                   content={msg.content}
                   userQuestion={precedingUser?.content}
                   legalResponse={msg.legalResponse}
+                  onSelectSuggestion={(suggestion) => handleSendMessage(suggestion)}
                 />
               );
             })}
