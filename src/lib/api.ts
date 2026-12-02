@@ -194,6 +194,7 @@ export async function askLegalQuestion(
     const mock = MOCK_LEGAL_DATABASE[matchedKey];
     return {
       interaction_id: `demo-${Date.now()}`,
+      response_kind: "legal_analysis",
       statut_legal: mock.statut_legal || "interdit",
       articles_cites: mock.articles_cites || ["Article 567 du Code du numérique"],
       explication_vulgarisee:
@@ -209,6 +210,7 @@ export async function askLegalQuestion(
 
   return {
     interaction_id: `offline-${Date.now()}`,
+    response_kind: "legal_analysis",
     statut_legal: "zone grise",
     articles_cites: [],
     explication_vulgarisee:
