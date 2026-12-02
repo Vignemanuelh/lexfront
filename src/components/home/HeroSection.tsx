@@ -25,6 +25,7 @@ interface HeroScenario {
   location: string;
   lawRef: string;
   imageUrl: string;
+  credit: string;
 }
 
 const HERO_SCENARIOS: HeroScenario[] = [
@@ -34,7 +35,8 @@ const HERO_SCENARIOS: HeroScenario[] = [
     question: "Puis-je partager la photo d'une personne dans un groupe WhatsApp sans son accord ?",
     location: "Cotonou • Littoral",
     lawRef: "Loi N° 2017-20 • Art. 567",
-    imageUrl: "https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&w=1400&q=80",
+    imageUrl: "/images/cotonou-amazone-real.jpg",
+    credit: "Photo : Fawaz.tairou (CC BY-SA 4.0)",
   },
   {
     id: "phone-recording",
@@ -42,7 +44,8 @@ const HERO_SCENARIOS: HeroScenario[] = [
     question: "Est-il légal d'enregistrer une conversation téléphonique à l'insu de mon interlocuteur ?",
     location: "Porto-Novo • Ouémé",
     lawRef: "Loi N° 2017-20 • Art. 566",
-    imageUrl: "https://images.unsplash.com/photo-1577563908411-5077b6dc7624?auto=format&fit=crop&w=1400&q=80",
+    imageUrl: "/images/portonovo-mosquee-real.jpg",
+    credit: "Photo : Joseph Hervé Ahissou (CC BY-SA 4.0)",
   },
   {
     id: "mobile-money",
@@ -50,7 +53,8 @@ const HERO_SCENARIOS: HeroScenario[] = [
     question: "Comment réagir face à une arnaque de faux message de transfert d'argent en ligne ?",
     location: "Parakou • Borgou",
     lawRef: "Loi N° 2017-20 • Art. 560",
-    imageUrl: "/images/mobile-money-hero.jpg",
+    imageUrl: "/images/parakou-bioguera-real.jpg",
+    credit: "Photo : Fawaz.tairou (CC BY-SA 4.0)",
   },
   {
     id: "cyberbullying",
@@ -58,7 +62,8 @@ const HERO_SCENARIOS: HeroScenario[] = [
     question: "Quelles sont les sanctions pour diffamation et injure publique sur les réseaux sociaux ?",
     location: "Abomey-Calavi • Atlantique",
     lawRef: "Loi N° 2017-20 • Art. 550",
-    imageUrl: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=1400&q=80",
+    imageUrl: "/images/calavi-uac-real.jpg",
+    credit: "Photo : Adoscam (CC BY-SA 4.0)",
   },
   {
     id: "privacy-apdp",
@@ -66,7 +71,8 @@ const HERO_SCENARIOS: HeroScenario[] = [
     question: "Comment faire supprimer mes données personnelles collectées par une entreprise selon l'APDP ?",
     location: "Ouidah • Atlantique",
     lawRef: "Loi N° 2017-20 • Art. 384",
-    imageUrl: "https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=1400&q=80",
+    imageUrl: "/images/ouidah-porte-real.jpg",
+    credit: "Photo : Kulttuurinavigaattori (CC BY-SA 4.0)",
   },
 ];
 
@@ -188,7 +194,7 @@ export default function HeroSection({
         <div className="relative h-[360px] sm:h-[430px] md:h-[480px] w-full overflow-hidden transition-all duration-700">
           <Image
             src={activeScenario.imageUrl}
-            alt={activeScenario.topic}
+            alt={`${activeScenario.topic} — ${activeScenario.location}`}
             fill
             sizes="(max-width: 896px) 100vw, 896px"
             priority
@@ -338,10 +344,15 @@ export default function HeroSection({
               </button>
             </div>
 
-            <div className="flex items-center gap-2 text-white/80 shrink-0">
-              <span className="font-medium drop-shadow">{activeScenario.location}</span>
-              <span className="hidden sm:inline bg-black/40 backdrop-blur-md px-3 py-1 rounded-full text-[11px] border border-white/10 font-mono">
-                {activeScenario.lawRef}
+            <div className="flex flex-col sm:items-end gap-1 shrink-0">
+              <div className="flex items-center gap-2 text-white/80">
+                <span className="font-medium drop-shadow">{activeScenario.location}</span>
+                <span className="hidden sm:inline bg-black/40 backdrop-blur-md px-3 py-1 rounded-full text-[11px] border border-white/10 font-mono">
+                  {activeScenario.lawRef}
+                </span>
+              </div>
+              <span className="text-[10px] text-white/65 drop-shadow">
+                {activeScenario.credit}
               </span>
             </div>
           </div>

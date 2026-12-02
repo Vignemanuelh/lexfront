@@ -44,4 +44,24 @@ describe("HeroSection component", () => {
     expect(handleMediaSearch).toHaveBeenCalledWith(pngFile, "");
     expect(handleSearch).not.toHaveBeenCalled();
   });
+
+  it("cycles through all 5 verified real Benin photographs with attribution and zero Unsplash URLs", () => {
+    const handleSearch = vi.fn();
+    render(<HeroSection onSearch={handleSearch} />);
+
+    const nextBtn = screen.getByRole("button", { name: /Exemple suivant/i });
+    const seenSrcs: string[] = [];
+
+    for (let i = 0; i < 5; i++) {
+      const img = screen.getByRole("img");
+      const src = img.getAttribute("src") || "";
+      seenSrcs.push(src);
+      expect(src).toMatch(/-real\.jpg/);
+      expect(src).not.toContain("unsplash.com");
+      expect(screen.getByText(/CC BY-SA 4\.0/i)).toBeInTheDocument();
+      fireEvent.click(nextBtn);
+    }
+
+    expect(new Set(seenSrcs).size).toBe(5);
+  });
 });
