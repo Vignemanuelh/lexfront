@@ -34,7 +34,7 @@ export default function InstantVerdictCard({
 
   if (!response) return null;
 
-  const getStatusBadge = (status: LegalStatus) => {
+  const getStatusBadge = (status: LegalStatus | null) => {
     switch (status) {
       case "interdit":
         return {
@@ -64,13 +64,21 @@ export default function InstantVerdictCard({
           icon: AlertTriangle,
         };
       case "autorisé":
-      default:
         return {
           bg: "bg-[#ECFDF5] dark:bg-emerald-950/40",
           text: "text-[#065F46] dark:text-emerald-300",
           border: "border-[#A7F3D0] dark:border-emerald-800/50",
           dot: "bg-[#10B981]",
           label: "Autorisé • Conforme au Code",
+          icon: CheckCircle2,
+        };
+      default:
+        return {
+          bg: "bg-[#F7F7F5] dark:bg-[#14171D]",
+          text: "text-[#0F2942] dark:text-white/90",
+          border: "border-[#E5E7EB] dark:border-white/10",
+          dot: "bg-[#0066C5]",
+          label: "Information citoyenne",
           icon: CheckCircle2,
         };
     }
