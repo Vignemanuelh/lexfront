@@ -257,7 +257,19 @@ function ChatContent() {
             });
             setIsLoading(false);
           },
-          onError: () => {
+          onError: (errMsg) => {
+            if (/trop de requêtes|patienter|429/i.test(errMsg)) {
+              setMessages((prev) => [
+                ...prev.filter((m) => m.id !== assistantMsgId),
+                {
+                  id: `error-${Date.now()}`,
+                  role: "assistant",
+                  content: errMsg,
+                },
+              ]);
+              setIsLoading(false);
+              return;
+            }
             // Basculer sur la méthode classique
             askLegalQuestion({ question: trimmed, channel: "WEB" })
               .then((fallbackRes) => {
@@ -271,14 +283,18 @@ function ChatContent() {
                   },
                 ]);
               })
-              .catch(() => {
+              .catch((fallbackErr) => {
+                const msg =
+                  fallbackErr instanceof Error &&
+                  /trop de requêtes|patienter|429/i.test(fallbackErr.message)
+                    ? fallbackErr.message
+                    : "Désolé, une difficulté temporaire est survenue lors de la consultation du Code du numérique. Veuillez réessayer dans quelques instants.";
                 setMessages((prev) => [
                   ...prev.filter((m) => m.id !== assistantMsgId),
                   {
                     id: `error-${Date.now()}`,
                     role: "assistant",
-                    content:
-                      "Désolé, une difficulté temporaire est survenue lors de la consultation du Code du numérique. Veuillez réessayer dans quelques instants.",
+                    content: msg,
                   },
                 ]);
               })

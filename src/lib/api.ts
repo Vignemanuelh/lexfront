@@ -148,6 +148,14 @@ export class PartnerAuthError extends Error {
   }
 }
 
+/** Erreur levée lorsque le plafond de requêtes par minute (HTTP 429) est atteint. */
+export class RateLimitError extends Error {
+  constructor(message = "Trop de requêtes. Veuillez patienter avant de réessayer.") {
+    super(message);
+    this.name = "RateLimitError";
+  }
+}
+
 function assertAuthorized(res: Response, defaultMessage = "Session expirée ou accès refusé."): void {
   if (res.status === 401 || res.status === 403) {
     throw new PartnerAuthError(defaultMessage, res.status);
@@ -179,7 +187,15 @@ export async function askLegalQuestion(
     if (res.ok) {
       return (await res.json()) as LegalQuestionResponse;
     }
-  } catch {
+    if (res.status === 429) {
+      throw new RateLimitError(
+        await extractApiError(res, "Trop de requêtes. Veuillez patienter avant de réessayer.")
+      );
+    }
+  } catch (err) {
+    if (err instanceof RateLimitError) {
+      throw err;
+    }
     // Bascule sur le secours hors-ligne ci-dessous
   }
 
@@ -430,6 +446,17 @@ export async function askLegalQuestionStream(
       AI_REQUEST_TIMEOUT_MS
     );
 
+    if (res.status === 429) {
+      const rateLimitMsg = await extractApiError(
+        res,
+        "Trop de requêtes. Veuillez patienter avant de réessayer."
+      );
+      if (handlers.onError) {
+        handlers.onError(rateLimitMsg);
+      }
+      return;
+    }
+
     if (!res.ok || !res.body) {
       throw new Error(`HTTP error ${res.status}`);
     }
@@ -535,7 +562,13 @@ export async function askLegalQuestionMultimodal(
     }
 
     errorDetail = await extractApiError(res, errorDetail);
-  } catch {
+    if (res.status === 429) {
+      throw new RateLimitError(errorDetail);
+    }
+  } catch (err) {
+    if (err instanceof RateLimitError) {
+      throw err;
+    }
     // Erreur réseau ou timeout
   }
 
