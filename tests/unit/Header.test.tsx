@@ -3,9 +3,11 @@ import { describe, it, expect } from "vitest";
 import Header from "@/components/layout/Header";
 
 describe("Header component", () => {
-  it("renders LexBénin brand title and Menu button", () => {
-    render(<Header />);
+  it("renders LexBénin brand lockup (emblem, wordmark, flag) and Menu button", () => {
+    const { container } = render(<Header />);
     expect(screen.getByText("LexBénin")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Drapeau du Bénin" })).toBeInTheDocument();
+    expect(container.querySelector("header svg[viewBox='0 0 40 40']")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Menu" })).toBeInTheDocument();
   });
 
