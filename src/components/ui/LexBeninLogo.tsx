@@ -3,13 +3,25 @@ import BeninFlag from "./BeninFlag";
 
 export interface LexBeninMarkProps {
   className?: string;
+  monochrome?: boolean;
 }
 
 /**
- * Emblème vectoriel officiel de LexBénin :
- * bouclier civique (#0F2942 jour / #0066C5 nuit) + balance d'équité + étincelle numérique (#FCD116).
+ * Emblème minimaliste officiel de LexBénin :
+ * balance d'équité bicolore alignée sur DESIGN.md (#0A0D14 / #FFFFFF + #0066C5 / #4EA3FF).
  */
-export function LexBeninMark({ className = "w-8 h-8" }: LexBeninMarkProps) {
+export function LexBeninMark({
+  className = "w-8 h-8",
+  monochrome = false,
+}: LexBeninMarkProps) {
+  const accentFill = monochrome
+    ? "fill-current"
+    : "fill-[#0066C5] dark:fill-[#4EA3FF]";
+  const primaryFill = monochrome ? "fill-current" : "fill-[#0A0D14] dark:fill-white";
+  const primaryStroke = monochrome
+    ? "stroke-current"
+    : "stroke-[#0A0D14] dark:stroke-white";
+
   return (
     <svg
       viewBox="0 0 40 40"
@@ -18,40 +30,37 @@ export function LexBeninMark({ className = "w-8 h-8" }: LexBeninMarkProps) {
       aria-hidden="true"
       className={`shrink-0 ${className}`}
     >
-      {/* Bouclier civique principal */}
-      <path
-        d="M20 3.5L33.5 8.2V19.5C33.5 28.1 27.6 33.8 20 36.5C12.4 33.8 6.5 28.1 6.5 19.5V8.2L20 3.5Z"
-        className="fill-[#0F2942] dark:fill-[#0066C5] stroke-[#1D4E89]/30 dark:stroke-[#60A5FA]/55"
-        strokeWidth="1.25"
-        strokeLinejoin="round"
-      />
+      {/* Sommet du fléau */}
+      <circle cx="20" cy="8" r="2.35" className={primaryFill} />
 
-      {/* Étincelle numérique / IA en Jaune Savane (#FCD116) */}
+      {/* Mât, fléau et socle */}
       <path
-        d="M20 7.1L21 10.2L24.1 11.2L21 12.2L20 15.3L19 12.2L15.9 11.2L19 10.2L20 7.1Z"
-        fill="#FCD116"
-      />
-
-      {/* Mât, fléau horizontal et socle de la balance */}
-      <path
-        d="M20 17.4V29M14.4 29.1H25.6M11.6 17.4H28.4"
-        stroke="#FFFFFF"
-        strokeWidth="2.1"
+        d="M20 10.2V31M12 31H28M8.5 13.5H31.5"
+        className={primaryStroke}
+        strokeWidth="2.3"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
 
-      {/* Plateaux gauche et droit avec suspension */}
+      {/* Cordes de suspension (gauche & droite) */}
       <path
-        d="M11.6 17.4L9 22.8H14.2L11.6 17.4ZM28.4 17.4L25.8 22.8H31L28.4 17.4Z"
-        stroke="#FFFFFF"
-        strokeWidth="1.35"
+        d="M8.5 13.5L5 22.5H12L8.5 13.5ZM31.5 13.5L28 22.5H35L31.5 13.5Z"
+        className={primaryStroke}
+        strokeWidth="1.6"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+
+      {/* Plateau gauche (encre / blanc) */}
       <path
-        d="M8.5 22.8H14.7C14.5 25.4 13.2 26.3 11.6 26.3C10 26.3 8.7 25.4 8.5 22.8ZM25.3 22.8H31.5C31.3 25.4 30 26.3 28.4 26.3C26.8 26.3 25.5 25.4 25.3 22.8Z"
-        fill="#FFFFFF"
+        d="M4.1 22.5H12.9C12.7 25.5 10.8 27 8.5 27C6.2 27 4.3 25.5 4.1 22.5Z"
+        className={primaryFill}
+      />
+
+      {/* Plateau droit (bleu civique LexBénin #0066C5 / #4EA3FF) */}
+      <path
+        d="M27.1 22.5H35.9C35.7 25.5 33.8 27 31.5 27C29.2 27 27.3 25.5 27.1 22.5Z"
+        className={accentFill}
       />
     </svg>
   );
@@ -63,7 +72,10 @@ export interface LexBeninLogoProps {
   showFlag?: boolean;
 }
 
-const SIZE_CLASSES: Record<NonNullable<LexBeninLogoProps["size"]>, { mark: string; text: string; flag: string }> = {
+const SIZE_CLASSES: Record<
+  NonNullable<LexBeninLogoProps["size"]>,
+  { mark: string; text: string; flag: string }
+> = {
   sm: {
     mark: "w-7 h-7",
     text: "text-xl",
@@ -82,8 +94,8 @@ const SIZE_CLASSES: Record<NonNullable<LexBeninLogoProps["size"]>, { mark: strin
 };
 
 /**
- * Verrou de marque horizontal LexBénin ([Emblème] LexBénin [Drapeau officiel])
- * aligné sur la typographie éditoriale Newsreader de DESIGN.md.
+ * Verrou de marque horizontal LexBénin :
+ * balance bicolore + mot-symbole éditorial bicolore (Newsreader) + drapeau officiel <BeninFlag />.
  */
 export default function LexBeninLogo({
   className = "",
@@ -98,9 +110,10 @@ export default function LexBeninLogo({
         className={`${tokens.mark} transition-transform duration-200 group-hover:scale-105`}
       />
       <span
-        className={`font-editorial ${tokens.text} font-normal tracking-tight text-[#0A0D14] dark:text-white leading-none`}
+        className={`font-editorial ${tokens.text} font-medium tracking-tight text-[#0A0D14] dark:text-white leading-none`}
       >
-        LexBénin
+        <span>Lex</span>
+        <span className="text-[#0066C5] dark:text-[#4EA3FF]">Bénin</span>
       </span>
       {showFlag && <BeninFlag className={`${tokens.flag} ml-0.5`} />}
     </span>
