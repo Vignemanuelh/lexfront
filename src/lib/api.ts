@@ -3,6 +3,7 @@ import {
   AdminUserInviteResult,
   AuditLogItem,
   CitizenFeedbackRequest,
+  ConversationHistoryMessage,
   EscalationRequest,
   EscalationResponse,
   FAQItem,
@@ -30,6 +31,7 @@ const CITIZEN_SESSION_KEY = "lexbenin_citizen_session_id";
 
 /** Jeton CSRF conservé uniquement en mémoire (jamais en localStorage/sessionStorage). */
 let inMemoryCsrfToken = "";
+let inMemoryCitizenSessionId = "";
 
 export function setCsrfToken(token: string | null | undefined): void {
   inMemoryCsrfToken = token ? token.trim() : "";
@@ -39,25 +41,34 @@ export function getCsrfToken(): string {
   return inMemoryCsrfToken;
 }
 
+function generateSessionUuid(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `cit-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 /** Génère ou récupère un identifiant anonyme éphémère par session navigateur pour isoler les échanges citoyens. */
 export function getCitizenSessionId(): string {
   if (typeof window === "undefined") return "web_citizen";
   try {
     let existing = window.sessionStorage.getItem(CITIZEN_SESSION_KEY);
     if (!existing) {
-      existing =
-        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? crypto.randomUUID()
-          : `cit-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      existing = inMemoryCitizenSessionId || generateSessionUuid();
+      inMemoryCitizenSessionId = existing;
       window.sessionStorage.setItem(CITIZEN_SESSION_KEY, existing);
     }
     return existing;
   } catch {
-    return "web_citizen";
+    if (!inMemoryCitizenSessionId) {
+      inMemoryCitizenSessionId = generateSessionUuid();
+    }
+    return inMemoryCitizenSessionId;
   }
 }
 
 export function resetCitizenSessionId(): void {
+  inMemoryCitizenSessionId = "";
   if (typeof window === "undefined") return;
   try {
     window.sessionStorage.removeItem(CITIZEN_SESSION_KEY);
@@ -179,6 +190,9 @@ export async function askLegalQuestion(
           question: request.question,
           user_id: request.user_id || getCitizenSessionId(),
           channel: request.channel || "WEB",
+          ...(request.history && request.history.length > 0
+            ? { history: request.history }
+            : {}),
         }),
       },
       AI_REQUEST_TIMEOUT_MS
@@ -441,6 +455,9 @@ export async function askLegalQuestionStream(
           question: request.question,
           user_id: request.user_id || getCitizenSessionId(),
           channel: request.channel || "WEB",
+          ...(request.history && request.history.length > 0
+            ? { history: request.history }
+            : {}),
         }),
       },
       AI_REQUEST_TIMEOUT_MS
@@ -530,7 +547,8 @@ export async function askLegalQuestionStream(
 export async function askLegalQuestionMultimodal(
   file: File | Blob,
   textPrompt?: string,
-  channel: "WEB" | "WHATSAPP" = "WEB"
+  channel: "WEB" | "WHATSAPP" = "WEB",
+  history?: ConversationHistoryMessage[]
 ): Promise<MultimodalQuestionResponse> {
   const isAudio =
     file.type.startsWith("audio/") ||
@@ -550,6 +568,9 @@ export async function askLegalQuestionMultimodal(
     }
     formData.append("channel", channel);
     formData.append("user_id", getCitizenSessionId());
+    if (history && history.length > 0) {
+      formData.append("history_json", JSON.stringify(history));
+    }
 
     const res = await fetchWithTimeout(
       `${API_BASE_URL}/legal/ask/multimodal`,
@@ -576,6 +597,7 @@ export async function askLegalQuestionMultimodal(
     const baseResponse = await askLegalQuestion({
       question: textPrompt.trim(),
       channel,
+      ...(history && history.length > 0 ? { history } : {}),
     });
     return {
       ...baseResponse,

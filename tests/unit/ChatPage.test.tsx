@@ -220,6 +220,55 @@ describe("Chat components (America.gov style)", () => {
         "Puis-je publier une photo sans accord ?"
       );
     });
+
+    it("renders cited articles collapsed by default and toggles expand/collapse independently", () => {
+      const multiArticleResp: LegalQuestionResponse = {
+        ...mockLegalResponse,
+        articles_cites: ["Article 390", "Article 391", "Article 627"],
+        sources: [
+          {
+            article_number: "Article 390",
+            structure_title: "Livre V — Consentement",
+            content: "Dans les cas où le traitement repose sur le consentement...",
+            relevance_score: 0.96,
+          },
+          {
+            article_number: "Article 391",
+            structure_title: "Livre V — Retrait",
+            content: "La personne concernée a le droit de retirer son consentement.",
+            relevance_score: 0.89,
+          },
+        ],
+      };
+
+      render(
+        <ChatBubbleAssistant
+          content="Le consentement doit être explicite."
+          legalResponse={multiArticleResp}
+        />
+      );
+
+      const primaryBox = screen.getByTestId("law-article-box");
+      const extraBox = screen.getByTestId("law-article-box-extra-1");
+      expect(primaryBox).not.toHaveAttribute("open");
+      expect(extraBox).not.toHaveAttribute("open");
+      expect(screen.getByText("Article 627")).toBeInTheDocument();
+
+      const primarySummary = primaryBox.querySelector("summary");
+      expect(primarySummary).not.toBeNull();
+      fireEvent.click(primarySummary!);
+
+      expect(primaryBox).toHaveAttribute("open");
+      expect(extraBox).not.toHaveAttribute("open");
+
+      const extraSummary = extraBox.querySelector("summary");
+      fireEvent.click(extraSummary!);
+      expect(extraBox).toHaveAttribute("open");
+
+      fireEvent.click(primarySummary!);
+      expect(primaryBox).not.toHaveAttribute("open");
+      expect(extraBox).toHaveAttribute("open");
+    });
   });
 
   describe("ChatInputBar", () => {
