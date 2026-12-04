@@ -97,7 +97,7 @@ function EscaladeFormContent() {
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 mb-2">
             Dossier N° {successResult.reference_number || "#BEN-2026-SAISINE"}
           </span>
-          <h2 className="font-editorial text-3xl sm:text-4xl text-[#0A0D14] dark:text-white font-normal mt-2">
+          <h2 className="font-editorial text-3xl sm:text-4xl text-[#0A0D14] dark:text-white font-semibold mt-2">
             Votre demande d&apos;assistance a bien été transmise.
           </h2>
           <p className="text-sm sm:text-base text-[#525866] dark:text-white/70 max-w-md mx-auto mt-3 leading-relaxed">
