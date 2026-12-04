@@ -3,12 +3,11 @@ import { describe, it, expect } from "vitest";
 import Header from "@/components/layout/Header";
 
 describe("Header component", () => {
-  it("renders LexBénin brand lockup (emblem, wordmark, flag) and Menu button", () => {
+  it("renders LexBénin brand lockup (emblem and bicolore wordmark) and Menu button", () => {
     const { container } = render(<Header />);
     expect(screen.getByRole("link", { name: /LexBénin/i })).toBeInTheDocument();
-    expect(screen.getByText("Lex")).toBeInTheDocument();
-    expect(screen.getByText("Bénin")).toHaveClass("text-[#0066C5]");
-    expect(screen.getByRole("img", { name: "Drapeau du Bénin" })).toBeInTheDocument();
+    expect(screen.getByText("Lex")).toHaveClass("text-[#0F2942]");
+    expect(screen.getByText("Bénin")).toHaveClass("text-[#008751]");
     expect(container.querySelector("header svg[viewBox='0 0 40 40']")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Menu" })).toBeInTheDocument();
   });
