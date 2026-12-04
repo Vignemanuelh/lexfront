@@ -122,10 +122,17 @@ export type InteractionKind =
   | "clarification_needed"
   | "out_of_scope";
 
+export interface ConversationHistoryMessage {
+  role: "user" | "assistant";
+  content: string;
+  articles_cites?: string[];
+}
+
 export interface LegalQuestionRequest {
   question: string;
   user_id?: string;
   channel?: "WEB" | "WHATSAPP";
+  history?: ConversationHistoryMessage[];
 }
 
 export interface LegalSourceCitation {
