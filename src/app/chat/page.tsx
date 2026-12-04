@@ -12,7 +12,7 @@ import {
   askLegalQuestionMultimodal,
   resetCitizenSessionId,
 } from "@/lib/api";
-import { LegalQuestionResponse } from "@/lib/types";
+import { ConversationHistoryMessage, LegalQuestionResponse } from "@/lib/types";
 import { createPersistedImageThumbnail } from "@/lib/mediaUtils";
 import { Loader2, RotateCcw } from "lucide-react";
 
@@ -27,6 +27,28 @@ interface MessageItem {
   mediaPreviewUrl?: string;
   mediaName?: string;
   legalResponse?: LegalQuestionResponse;
+}
+
+function buildConversationHistory(items: MessageItem[]): ConversationHistoryMessage[] {
+  return items
+    .filter((m) => !m.id.startsWith("error-"))
+    .map((m) => {
+      const resolvedText =
+        m.content.trim() ||
+        m.legalResponse?.extracted_content?.trim() ||
+        m.mediaName ||
+        "";
+      return {
+        role: m.role,
+        content: resolvedText.slice(0, 1800),
+        articles_cites:
+          m.role === "assistant" && m.legalResponse?.articles_cites
+            ? m.legalResponse.articles_cites.slice(0, 10)
+            : [],
+      };
+    })
+    .filter((m) => m.content.length > 0)
+    .slice(-12);
 }
 
 function dataUrlToFile(dataUrl: string, name: string, mimeType: string): File {
@@ -88,11 +110,16 @@ function ChatContent() {
     }
   };
 
-  const handleSendMessage = async (text: string, file?: File | Blob) => {
+  const handleSendMessage = async (
+    text: string,
+    file?: File | Blob,
+    historyOverride?: ConversationHistoryMessage[]
+  ) => {
     const trimmed = text.trim();
     if (!trimmed && !file) return;
     if (isLoading) return;
 
+    const conversationHistory = historyOverride ?? buildConversationHistory(messages);
     const userMsgId = `user-${Date.now()}`;
     const assistantMsgId = `assistant-${Date.now()}`;
 
@@ -155,7 +182,12 @@ function ChatContent() {
       }, 10000);
 
       try {
-        const response = await askLegalQuestionMultimodal(file, trimmed, "WEB");
+        const response = await askLegalQuestionMultimodal(
+          file,
+          trimmed,
+          "WEB",
+          conversationHistory
+        );
         setMessages((prev) => [
           ...prev,
           {
@@ -201,7 +233,11 @@ function ChatContent() {
 
     try {
       await askLegalQuestionStream(
-        { question: trimmed, channel: "WEB" },
+        {
+          question: trimmed,
+          channel: "WEB",
+          ...(conversationHistory.length > 0 ? { history: conversationHistory } : {}),
+        },
         {
           onStatus: (msg) => {
             setStatusMessage(msg);
@@ -271,7 +307,11 @@ function ChatContent() {
               return;
             }
             // Basculer sur la méthode classique
-            askLegalQuestion({ question: trimmed, channel: "WEB" })
+            askLegalQuestion({
+              question: trimmed,
+              channel: "WEB",
+              ...(conversationHistory.length > 0 ? { history: conversationHistory } : {}),
+            })
               .then((fallbackRes) => {
                 setMessages((prev) => [
                   ...prev.filter((m) => m.id !== assistantMsgId),
@@ -328,6 +368,7 @@ function ChatContent() {
       // Ignorer JSON corrompu
     }
     hasHydratedStorage.current = true;
+    const restoredHistory = buildConversationHistory(restored);
 
     const mediaFlag = searchParams.get("media");
     if (mediaFlag === "pending") {
@@ -350,7 +391,7 @@ function ChatContent() {
               pending.name || "capture.png",
               pending.type || "image/png"
             );
-            handleSendMessage(pending.prompt || "", mediaFile);
+            handleSendMessage(pending.prompt || "", mediaFile, restoredHistory);
             return;
           }
         }
@@ -366,7 +407,7 @@ function ChatContent() {
         (m) => m.role === "user" && m.content.trim() === trimmedQ
       );
       if (!alreadyInHistory) {
-        handleSendMessage(trimmedQ);
+        handleSendMessage(trimmedQ, undefined, restoredHistory);
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

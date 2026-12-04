@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, it, expect } from "vitest";
 import React from "react";
 import {
@@ -97,7 +97,7 @@ describe("LexBénin Design System Primitives", () => {
   });
 
   describe("LawArticleBox component", () => {
-    it("renders exact article citation with JetBrains Mono font", () => {
+    it("renders exact article citation with JetBrains Mono font and toggles expand/collapse", () => {
       render(
         <LawArticleBox
           articleNumber="550"
@@ -106,11 +106,24 @@ describe("LexBénin Design System Primitives", () => {
       );
       const box = screen.getByTestId("law-article-box");
       expect(box).toBeInTheDocument();
+      expect(box.tagName.toLowerCase()).toBe("details");
+      expect(box).not.toHaveAttribute("open");
       expect(screen.getByText(/Article 550/i)).toHaveClass("font-mono");
       expect(screen.getByText(/Texte officiel en vigueur/i)).toBeInTheDocument();
+      expect(screen.getByText(/Lire l'article/i)).toBeInTheDocument();
       expect(
         screen.getByText(/Est puni quiconque accède sans droit/i)
       ).toBeInTheDocument();
+
+      const summary = box.querySelector("summary");
+      expect(summary).not.toBeNull();
+      fireEvent.click(summary!);
+      expect(box).toHaveAttribute("open");
+      expect(screen.getByText(/Masquer/i)).toBeInTheDocument();
+
+      fireEvent.click(summary!);
+      expect(box).not.toHaveAttribute("open");
+      expect(screen.getByText(/Lire l'article/i)).toBeInTheDocument();
     });
   });
 

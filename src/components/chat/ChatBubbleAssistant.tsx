@@ -104,16 +104,30 @@ export default function ChatBubbleAssistant({
     "Demande d'assistance juridique depuis le chat LexBénin"
   ).slice(0, 140);
 
-  const primaryArticle = legalResponse?.articles_cites?.[0];
   const normalizeRef = (val: string) => val.toLowerCase().replace(/[^a-z0-9]/g, "");
-  const matchedSource =
-    primaryArticle && legalResponse?.sources && legalResponse.sources.length > 0
-      ? legalResponse.sources.find((src) => {
-          const target = normalizeRef(primaryArticle);
-          const candidate = normalizeRef(src.article_number);
-          return candidate.includes(target) || target.includes(candidate);
-        }) || legalResponse.sources[0]
-      : undefined;
+  const findSourceForArticle = (articleRef: string, sources = legalResponse?.sources) => {
+    if (!sources || sources.length === 0) return undefined;
+    const target = normalizeRef(articleRef);
+    return sources.find((src) => {
+      const candidate = normalizeRef(src.article_number);
+      return candidate.includes(target) || target.includes(candidate);
+    });
+  };
+
+  const citedArticles = legalResponse?.articles_cites || [];
+  const primaryArticle = citedArticles[0];
+  const primaryMatchedSource = primaryArticle
+    ? findSourceForArticle(primaryArticle) || legalResponse?.sources?.[0]
+    : undefined;
+
+  const secondaryExpandableArticles = citedArticles
+    .slice(1)
+    .map((art) => ({ art, source: findSourceForArticle(art) }))
+    .filter((entry): entry is { art: string; source: NonNullable<typeof entry.source> } => Boolean(entry.source?.content));
+
+  const unmatchedExtraArticles = citedArticles
+    .slice(1)
+    .filter((art) => !findSourceForArticle(art)?.content);
 
   return (
     <div
@@ -153,23 +167,37 @@ export default function ChatBubbleAssistant({
           </div>
         )}
 
-      {/* 3. Encadré d'article officiel si disponible */}
-      {isLegalAnalysis && legalResponse && legalResponse.articles_cites && legalResponse.articles_cites.length > 0 && (
+      {/* 3. Encadrés d'articles officiels pliables et dépliables */}
+      {isLegalAnalysis && legalResponse && citedArticles.length > 0 && (
         <div className="w-full max-w-2xl mt-4 flex flex-col gap-2">
           <LawArticleBox
-            articleNumber={legalResponse.articles_cites[0]}
-            lawTitle={matchedSource?.structure_title || undefined}
+            testId="law-article-box"
+            collapsible
+            defaultExpanded={false}
+            articleNumber={citedArticles[0]}
+            lawTitle={primaryMatchedSource?.structure_title || undefined}
             articleText={
-              matchedSource?.content ||
+              primaryMatchedSource?.content ||
               "Dispositions officielles applicables du Code du numérique (Loi N° 2017-20 modifiée)."
             }
           />
-          {legalResponse.articles_cites.length > 1 && (
+          {secondaryExpandableArticles.map(({ art, source }, idx) => (
+            <LawArticleBox
+              key={art}
+              testId={`law-article-box-extra-${idx + 1}`}
+              collapsible
+              defaultExpanded={false}
+              articleNumber={art}
+              lawTitle={source.structure_title || undefined}
+              articleText={source.content}
+            />
+          ))}
+          {unmatchedExtraArticles.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
               <span className="text-xs text-[#525866] dark:text-white/50">
                 Autres articles cités :
               </span>
-              {legalResponse.articles_cites.slice(1).map((art) => (
+              {unmatchedExtraArticles.map((art) => (
                 <span
                   key={art}
                   className="font-mono text-xs px-2.5 py-0.5 rounded-full bg-[#F7F7F5] dark:bg-[#14171D] border border-[#E5E7EB] dark:border-white/10 text-[#0F2942] dark:text-white/80"
