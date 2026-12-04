@@ -28,7 +28,7 @@ export default function ChatEmptyState({ onSelectPrompt }: ChatEmptyStateProps) 
         </span>
       </div>
 
-      <h2 className="font-editorial text-4xl sm:text-5xl font-normal text-[#0A0D14] dark:text-white tracking-[-0.03em] mb-3">
+      <h2 className="font-editorial text-4xl sm:text-5xl font-semibold text-[#0A0D14] dark:text-white tracking-[-0.03em] mb-3">
         Bonjour. Je suis LexBénin.
       </h2>
 

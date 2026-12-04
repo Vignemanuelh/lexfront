@@ -177,8 +177,8 @@ export default function HeroSection({
 
   return (
     <section className="w-full max-w-4xl mx-auto px-4 pt-10 pb-16 flex flex-col items-center text-center">
-      {/* 1. Titre monumental façon America.gov */}
-      <h1 className="font-editorial text-6xl sm:text-7xl md:text-8xl font-normal text-[#0A0D14] dark:text-white tracking-[-0.03em] leading-[1.05] mb-4">
+      {/* 1. Titre monumental en Plus Jakarta Sans */}
+      <h1 className="font-editorial text-6xl sm:text-7xl md:text-8xl font-bold text-[#0A0D14] dark:text-white tracking-[-0.03em] leading-[1.05] mb-4">
         Bonjour, Bénin.
       </h1>
 

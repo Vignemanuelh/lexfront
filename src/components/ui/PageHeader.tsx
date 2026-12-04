@@ -9,7 +9,7 @@ export interface PageHeaderProps {
 
 /**
  * PageHeader — Entête monumental et solennel pour toutes les pages secondaires de LexBénin.
- * Utilise la police Newsreader (font-editorial) façon America.gov pour conférer autorité et clarté.
+ * Utilise la police Plus Jakarta Sans (via font-editorial) pour allier modernité géométrique, autorité et clarté.
  */
 export default function PageHeader({
   title,
@@ -24,7 +24,7 @@ export default function PageHeader({
           {badge}
         </span>
       )}
-      <h1 className="font-editorial text-5xl sm:text-6xl md:text-7xl font-normal text-[#0A0D14] dark:text-white tracking-[-0.03em] leading-[1.08] mb-4 text-balance">
+      <h1 className="font-editorial text-5xl sm:text-6xl md:text-7xl font-bold text-[#0A0D14] dark:text-white tracking-[-0.03em] leading-[1.08] mb-4 text-balance">
         {title}
       </h1>
       {subtitle && (

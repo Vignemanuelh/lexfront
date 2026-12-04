@@ -27,7 +27,7 @@ export default function StatementSection() {
 
   return (
     <section className="w-full max-w-4xl mx-auto px-6 py-20 text-center">
-      <p className="font-editorial text-3xl sm:text-5xl md:text-[54px] leading-[1.22] tracking-[-0.025em] text-[#0A0D14] dark:text-white text-balance">
+      <p className="font-editorial font-medium text-3xl sm:text-5xl md:text-[54px] leading-[1.22] tracking-[-0.025em] text-[#0A0D14] dark:text-white text-balance">
         LexBénin{" "}
         <button
           type="button"
