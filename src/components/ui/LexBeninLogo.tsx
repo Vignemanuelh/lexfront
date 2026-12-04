@@ -1,5 +1,4 @@
 import React from "react";
-import BeninFlag from "./BeninFlag";
 
 export interface LexBeninMarkProps {
   className?: string;
@@ -8,19 +7,17 @@ export interface LexBeninMarkProps {
 
 /**
  * Emblème minimaliste officiel de LexBénin :
- * balance d'équité bicolore alignée sur DESIGN.md (#0A0D14 / #FFFFFF + #0066C5 / #4EA3FF).
+ * balance d'équité bicolore alignée sur DESIGN.md (#0F2942 / #FFFFFF + Vert Émeraude #008751).
  */
 export function LexBeninMark({
   className = "w-8 h-8",
   monochrome = false,
 }: LexBeninMarkProps) {
-  const accentFill = monochrome
-    ? "fill-current"
-    : "fill-[#0066C5] dark:fill-[#4EA3FF]";
-  const primaryFill = monochrome ? "fill-current" : "fill-[#0A0D14] dark:fill-white";
+  const accentFill = monochrome ? "fill-current" : "fill-[#008751]";
+  const primaryFill = monochrome ? "fill-current" : "fill-[#0F2942] dark:fill-white";
   const primaryStroke = monochrome
     ? "stroke-current"
-    : "stroke-[#0A0D14] dark:stroke-white";
+    : "stroke-[#0F2942] dark:stroke-white";
 
   return (
     <svg
@@ -51,13 +48,13 @@ export function LexBeninMark({
         strokeLinejoin="round"
       />
 
-      {/* Plateau gauche (encre / blanc) */}
+      {/* Plateau gauche (Bleu Nuit Civique #0F2942 / blanc) */}
       <path
         d="M4.1 22.5H12.9C12.7 25.5 10.8 27 8.5 27C6.2 27 4.3 25.5 4.1 22.5Z"
         className={primaryFill}
       />
 
-      {/* Plateau droit (bleu civique LexBénin #0066C5 / #4EA3FF) */}
+      {/* Plateau droit (Vert Émeraude #008751) */}
       <path
         d="M27.1 22.5H35.9C35.7 25.5 33.8 27 31.5 27C29.2 27 27.3 25.5 27.1 22.5Z"
         className={accentFill}
@@ -69,38 +66,33 @@ export function LexBeninMark({
 export interface LexBeninLogoProps {
   className?: string;
   size?: "sm" | "md" | "lg";
-  showFlag?: boolean;
 }
 
 const SIZE_CLASSES: Record<
   NonNullable<LexBeninLogoProps["size"]>,
-  { mark: string; text: string; flag: string }
+  { mark: string; text: string }
 > = {
   sm: {
     mark: "w-7 h-7",
     text: "text-xl",
-    flag: "h-3 w-4.5",
   },
   md: {
     mark: "w-8 h-8 sm:w-9 sm:h-9",
-    text: "text-xl sm:text-2xl md:text-3xl",
-    flag: "h-3 w-4.5 sm:h-3.5 sm:w-5",
+    text: "text-xl sm:text-2xl md:text-[26px]",
   },
   lg: {
     mark: "w-10 h-10 sm:w-11 sm:h-11",
     text: "text-3xl sm:text-4xl",
-    flag: "h-4 w-6",
   },
 };
 
 /**
- * Verrou de marque horizontal LexBénin :
- * balance bicolore + mot-symbole éditorial bicolore (Newsreader) + drapeau officiel <BeninFlag />.
+ * Verrou de marque horizontal LexBénin ([Balance bicolore] LexBénin)
+ * utilisant Plus Jakarta Sans et les tokens officiels (#0F2942 / #FFFFFF + #008751).
  */
 export default function LexBeninLogo({
   className = "",
   size = "md",
-  showFlag = true,
 }: LexBeninLogoProps) {
   const tokens = SIZE_CLASSES[size];
 
@@ -110,12 +102,11 @@ export default function LexBeninLogo({
         className={`${tokens.mark} transition-transform duration-200 group-hover:scale-105`}
       />
       <span
-        className={`font-editorial ${tokens.text} font-medium tracking-tight text-[#0A0D14] dark:text-white leading-none`}
+        className={`font-sans ${tokens.text} font-bold tracking-tight leading-none`}
       >
-        <span>Lex</span>
-        <span className="text-[#0066C5] dark:text-[#4EA3FF]">Bénin</span>
+        <span className="text-[#0F2942] dark:text-white">Lex</span>
+        <span className="text-[#008751]">Bénin</span>
       </span>
-      {showFlag && <BeninFlag className={`${tokens.flag} ml-0.5`} />}
     </span>
   );
 }
