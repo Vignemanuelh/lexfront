@@ -17,7 +17,7 @@ export default function Header() {
         {/* Barre de navigation principale */}
         <header className="w-full pt-4 pb-3.5 px-6 md:px-12 flex items-center justify-between max-w-6xl mx-auto">
           <div className="flex items-center gap-3">
-            <Link href="/" className="flex items-center group">
+            <Link href="/" aria-label="LexBénin — Accueil" className="flex items-center group">
               <LexBeninLogo size="md" />
             </Link>
             <span className="text-xs text-[#525866] dark:text-white/60 font-normal hidden sm:inline pl-1">
