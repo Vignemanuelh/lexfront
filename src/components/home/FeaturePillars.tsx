@@ -32,7 +32,7 @@ export default function FeaturePillars() {
         </div>
 
         <div className="flex flex-col items-start text-left max-w-md">
-          <h2 className="font-editorial text-3xl sm:text-4xl text-[#0A0D14] dark:text-white tracking-tight font-normal mb-3">
+          <h2 className="font-editorial text-3xl sm:text-4xl text-[#0A0D14] dark:text-white tracking-tight font-semibold mb-3">
             646 articles condensés en un seul endroit.
           </h2>
           <p className="text-[#525866] dark:text-white/70 text-sm sm:text-base leading-relaxed mb-6 font-normal">
@@ -57,7 +57,7 @@ export default function FeaturePillars() {
         </div>
 
         <div className="flex flex-col items-start text-left max-w-md">
-          <h2 className="font-editorial text-3xl sm:text-4xl text-[#0A0D14] dark:text-white tracking-tight font-normal mb-3">
+          <h2 className="font-editorial text-3xl sm:text-4xl text-[#0A0D14] dark:text-white tracking-tight font-semibold mb-3">
             LexBénin protège votre vie privée.
           </h2>
           <p className="text-[#525866] dark:text-white/70 text-sm sm:text-base leading-relaxed mb-6 font-normal">
@@ -103,7 +103,7 @@ export default function FeaturePillars() {
         </div>
 
         <div className="flex flex-col items-start text-left max-w-md">
-          <h2 className="font-editorial text-3xl sm:text-4xl text-[#0A0D14] dark:text-white tracking-tight font-normal mb-3">
+          <h2 className="font-editorial text-3xl sm:text-4xl text-[#0A0D14] dark:text-white tracking-tight font-semibold mb-3">
             Réponses claires. Sources officielles.
           </h2>
           <p className="text-[#525866] dark:text-white/70 text-sm sm:text-base leading-relaxed mb-6 font-normal">
@@ -136,7 +136,7 @@ export default function FeaturePillars() {
         </div>
 
         <div className="flex flex-col items-start text-left max-w-md">
-          <h2 className="font-editorial text-3xl sm:text-4xl text-[#0A0D14] dark:text-white tracking-tight font-normal mb-3">
+          <h2 className="font-editorial text-3xl sm:text-4xl text-[#0A0D14] dark:text-white tracking-tight font-semibold mb-3">
             Aucune application à installer.
           </h2>
           <p className="text-[#525866] dark:text-white/70 text-sm sm:text-base leading-relaxed mb-6 font-normal">

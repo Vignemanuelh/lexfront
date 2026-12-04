@@ -33,7 +33,7 @@ export default function AProposPage() {
       {/* 1. Métriques Clés d'Impact */}
       <div className="w-full grid grid-cols-1 sm:grid-cols-3 gap-4 mb-16">
         <CivicCard className="p-6 text-center flex flex-col items-center justify-center">
-          <span className="font-editorial text-4xl sm:text-5xl text-[#0F2942] dark:text-[#0066C5] font-normal mb-1">
+          <span className="font-editorial text-4xl sm:text-5xl text-[#0F2942] dark:text-[#0066C5] font-bold mb-1">
             0 F CFA
           </span>
           <span className="font-sans font-semibold text-sm text-[#0A0D14] dark:text-white mb-1">
@@ -45,7 +45,7 @@ export default function AProposPage() {
         </CivicCard>
 
         <CivicCard className="p-6 text-center flex flex-col items-center justify-center">
-          <span className="font-editorial text-4xl sm:text-5xl text-[#008751] dark:text-emerald-400 font-normal mb-1">
+          <span className="font-editorial text-4xl sm:text-5xl text-[#008751] dark:text-emerald-400 font-bold mb-1">
             100%
           </span>
           <span className="font-sans font-semibold text-sm text-[#0A0D14] dark:text-white mb-1">
@@ -57,7 +57,7 @@ export default function AProposPage() {
         </CivicCard>
 
         <CivicCard className="p-6 text-center flex flex-col items-center justify-center">
-          <span className="font-editorial text-4xl sm:text-5xl text-[#E8112D] dark:text-amber-400 font-normal mb-1">
+          <span className="font-editorial text-4xl sm:text-5xl text-[#E8112D] dark:text-amber-400 font-bold mb-1">
             0 Donnée
           </span>
           <span className="font-sans font-semibold text-sm text-[#0A0D14] dark:text-white mb-1">
@@ -76,7 +76,7 @@ export default function AProposPage() {
             <Scale className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="font-editorial text-2xl sm:text-3xl text-[#0A0D14] dark:text-white font-normal">
+            <h2 className="font-editorial text-2xl sm:text-3xl text-[#0A0D14] dark:text-white font-semibold">
               L&apos;urgence de la vulgarisation
             </h2>
             <p className="text-xs font-mono text-[#525866] dark:text-white/60">
@@ -104,7 +104,7 @@ export default function AProposPage() {
           <span className="text-xs font-mono text-[#525866] dark:text-white/60 uppercase tracking-wider">
             Architecture de précision
           </span>
-          <h2 className="font-editorial text-3xl sm:text-4xl text-[#0A0D14] dark:text-white font-normal mt-1">
+          <h2 className="font-editorial text-3xl sm:text-4xl text-[#0A0D14] dark:text-white font-semibold mt-1">
             Un moteur RAG souverain conçu pour éliminer l&apos;hallucination juridique.
           </h2>
         </div>
@@ -175,7 +175,7 @@ export default function AProposPage() {
           <span className="text-xs font-mono text-[#525866] dark:text-white/60 uppercase tracking-wider">
             Responsabilité & Limites
           </span>
-          <h2 className="font-editorial text-3xl sm:text-4xl text-[#0A0D14] dark:text-white font-normal mt-1">
+          <h2 className="font-editorial text-3xl sm:text-4xl text-[#0A0D14] dark:text-white font-semibold mt-1">
             Charte déontologique citoyenne
           </h2>
         </div>
@@ -248,7 +248,7 @@ export default function AProposPage() {
                 Conformité APDP Bénin
               </span>
             </div>
-            <h3 className="font-editorial text-2xl sm:text-3xl font-normal">
+            <h3 className="font-editorial text-2xl sm:text-3xl font-semibold">
               Protection absolue de votre vie privée numérique
             </h3>
             <p className="text-xs sm:text-sm text-white/70 leading-relaxed max-w-xl">

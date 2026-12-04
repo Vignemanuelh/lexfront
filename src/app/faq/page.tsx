@@ -198,7 +198,7 @@ export default function FAQPage() {
       {/* Appel bas : orientation vers juriste en cas de litige */}
       <CivicCard elevated className="w-full p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-6">
         <div>
-          <h3 className="font-editorial text-2xl text-[#0A0D14] dark:text-white font-normal mb-1">
+          <h3 className="font-editorial text-2xl text-[#0A0D14] dark:text-white font-semibold mb-1">
             Une question juridique complexe ou un litige en cours ?
           </h3>
           <p className="text-xs sm:text-sm text-[#525866] dark:text-white/70">
