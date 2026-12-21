@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 
-// Mock global IntersectionObserver for jsdom
+// Mock global IntersectionObserver & native dialog/popover polyfills for jsdom
 if (typeof window !== "undefined") {
   class MockIntersectionObserver implements IntersectionObserver {
     readonly root: Element | Document | null = null;
@@ -18,6 +18,42 @@ if (typeof window !== "undefined") {
   }
 
   window.IntersectionObserver = window.IntersectionObserver || MockIntersectionObserver;
+
+  // Polyfill HTMLDialogElement pour jsdom (showModal / close)
+  if (typeof HTMLDialogElement !== "undefined") {
+    if (typeof HTMLDialogElement.prototype.showModal !== "function") {
+      HTMLDialogElement.prototype.showModal = function showModal() {
+        this.setAttribute("open", "");
+      };
+    }
+    if (typeof HTMLDialogElement.prototype.close !== "function") {
+      HTMLDialogElement.prototype.close = function close(returnValue?: string) {
+        if (typeof returnValue === "string") {
+          this.returnValue = returnValue;
+        }
+        this.removeAttribute("open");
+        this.dispatchEvent(new Event("close"));
+      };
+    }
+  }
+
+  // Polyfill Popover API léger pour jsdom
+  if (typeof HTMLElement !== "undefined") {
+    const proto = HTMLElement.prototype as HTMLElement & {
+      showPopover?: () => void;
+      hidePopover?: () => void;
+    };
+    if (typeof proto.showPopover !== "function") {
+      proto.showPopover = function showPopover(this: HTMLElement) {
+        this.setAttribute("data-popover-open", "true");
+      };
+    }
+    if (typeof proto.hidePopover !== "function") {
+      proto.hidePopover = function hidePopover(this: HTMLElement) {
+        this.removeAttribute("data-popover-open");
+      };
+    }
+  }
 
   if (!window.matchMedia) {
     Object.defineProperty(window, "matchMedia", {
