@@ -56,7 +56,7 @@ function isOtherOption(opt: CivicSelectOption): boolean {
 }
 
 /**
- * CivicSelect : composant Select custom unifié (zéro <select> natif visible, MC-09/MC-10/MC-13/MC-14).
+ * CivicSelect : composant Select custom unifié (zéro sélecteur natif visible, MC-09/MC-10/MC-13/MC-14).
  * - <label htmlFor> pointe toujours vers le <button> déclencheur.
  * - Menu téléporté dans document.body (position fixed, flipUp viewport-aware, exclusion mutuelle).
  * - Recherche sans accents/casse (NFD) dès > 7 options, option « Autre » forcée en dernier.

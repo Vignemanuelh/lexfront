@@ -1,15 +1,34 @@
 "use client";
 
-import React, { Suspense, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AlertCircle, ArrowLeft, CheckCircle2, KeyRound, Mail } from "lucide-react";
-import { confirmPasswordReset, requestPasswordReset } from "@/lib/api";
-import { CivicCard, PageContainer, PageHeader, PillButton } from "@/components/ui";
+import {
+  confirmPasswordReset,
+  requestPasswordReset,
+  verifyPasswordResetToken,
+} from "@/lib/api";
+import { formatBeninDateTime } from "@/lib/formatters";
+import type { PasswordResetVerifyData } from "@/lib/types";
+import {
+  CivicCard,
+  CivicInput,
+  PageContainer,
+  PageHeader,
+  PasswordInput,
+  PillButton,
+  useToast,
+} from "@/components/ui";
 
 function ResetPasswordContent() {
   const searchParams = useSearchParams();
   const token = searchParams.get("token") || "";
+  const { notify } = useToast();
+
+  const [verifying, setVerifying] = useState(Boolean(token));
+  const [verifyInfo, setVerifyInfo] = useState<PasswordResetVerifyData | null>(null);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
 
   const [email, setEmail] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -18,6 +37,43 @@ function ResetPasswordContent() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [devResetUrl, setDevResetUrl] = useState<string | null>(null);
+
+  // Pré-validation GET du jeton avant d'afficher le formulaire (MC-18)
+  useEffect(() => {
+    if (!token) {
+      setVerifying(false);
+      setVerifyInfo(null);
+      setVerifyError(null);
+      return;
+    }
+
+    let active = true;
+    const checkToken = async () => {
+      setVerifying(true);
+      setVerifyError(null);
+      try {
+        const info = await verifyPasswordResetToken(token);
+        if (!active) return;
+        setVerifyInfo(info);
+      } catch (err) {
+        if (!active) return;
+        setVerifyError(
+          err instanceof Error
+            ? err.message
+            : "Ce lien de réinitialisation est invalide ou expiré. Veuillez effectuer une nouvelle demande."
+        );
+      } finally {
+        if (active) setVerifying(false);
+      }
+    };
+
+    void checkToken();
+    return () => {
+      active = false;
+    };
+  }, [token]);
+
+  const minLen = verifyInfo?.password_min_length ?? 12;
 
   const handleRequestSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -28,6 +84,7 @@ function ResetPasswordContent() {
       const resp = await requestPasswordReset(email.trim());
       setSuccessMsg(resp.message);
       setDevResetUrl(resp.dev_reset_url ?? null);
+      notify("Demande de réinitialisation envoyée.", "success");
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Erreur lors de la demande de réinitialisation."
@@ -40,6 +97,10 @@ function ResetPasswordContent() {
   const handleConfirmSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    if (newPassword.length < minLen) {
+      setErrorMsg(`Le mot de passe doit contenir au moins ${minLen} caractères.`);
+      return;
+    }
     if (newPassword !== confirmPassword) {
       setErrorMsg("Les deux mots de passe ne correspondent pas.");
       return;
@@ -52,6 +113,7 @@ function ResetPasswordContent() {
         new_password: newPassword,
       });
       setSuccessMsg(resp.message);
+      notify("Mot de passe réinitialisé avec succès.", "success");
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Lien invalide, expiré ou adresse e-mail incorrecte."
@@ -84,26 +146,53 @@ function ResetPasswordContent() {
             role="alert"
             className="mb-5 flex items-start gap-2.5 p-3.5 rounded-xl bg-red-500/10 border border-red-500/25 text-xs text-red-700 dark:text-red-300"
           >
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{errorMsg}</span>
           </div>
         )}
 
-        {successMsg ? (
+        {token && verifying ? (
+          <div className="py-6 text-center space-y-3" aria-busy="true">
+            <div className="h-4 w-56 mx-auto rounded-full bg-black/10 dark:bg-white/10 animate-pulse" />
+            <p className="text-sm text-ink-muted">
+              Vérification de votre lien de réinitialisation...
+            </p>
+          </div>
+        ) : token && verifyError ? (
+          <div className="flex flex-col items-center text-center gap-4 py-4">
+            <div className="w-12 h-12 rounded-2xl bg-red-500/10 text-red-700 dark:text-red-400 flex items-center justify-center">
+              <AlertCircle className="w-6 h-6" aria-hidden="true" />
+            </div>
+            <div>
+              <h2 className="font-editorial text-2xl text-ink mb-1">
+                Lien invalide ou expiré
+              </h2>
+              <p className="text-sm text-ink-muted">{verifyError}</p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <PillButton href="/reset-password" variant="primary" size="md">
+                Demander un nouveau lien
+              </PillButton>
+              <PillButton href="/login" variant="secondary" size="md">
+                Retour à la connexion
+              </PillButton>
+            </div>
+          </div>
+        ) : successMsg ? (
           <div className="flex flex-col gap-4">
-            <div className="p-4 rounded-2xl bg-[#10B981]/10 border border-[#10B981]/25 text-xs text-[#0A0D14] dark:text-white flex items-start gap-2.5">
-              <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0 mt-0.5" />
+            <div className="p-4 rounded-2xl bg-status-success-bg border border-status-success-border text-xs text-ink flex items-start gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-status-success shrink-0 mt-0.5" aria-hidden="true" />
               <span>{successMsg}</span>
             </div>
 
             {devResetPath && (
               <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs">
                 <p className="font-mono text-amber-800 dark:text-amber-300 mb-1.5">
-                  Lien dev SMTP (mode local) :
+                  Lien dev local :
                 </p>
                 <Link
                   href={devResetPath}
-                  className="font-mono underline text-[#0066C5] dark:text-[#4EA3FF] break-all"
+                  className="font-mono underline text-accent-link break-all"
                 >
                   {devResetPath}
                 </Link>
@@ -111,112 +200,102 @@ function ResetPasswordContent() {
             )}
 
             <PillButton href="/login" variant="primary" size="md">
-              <ArrowLeft className="w-4 h-4" />
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
               <span>Retour à la connexion</span>
             </PillButton>
           </div>
         ) : token ? (
           <form onSubmit={handleConfirmSubmit} className="flex flex-col gap-4">
-            <div>
-              <label
-                htmlFor="reset-email"
-                className="block text-xs font-semibold text-[#0A0D14] dark:text-white mb-1.5"
-              >
-                Adresse e-mail de votre compte
-              </label>
-              <input
-                id="reset-email"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="juriste@justice.bj"
-                className="w-full px-4 py-2.5 text-sm rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0066C5]/40"
-              />
-            </div>
+            {verifyInfo && (
+              <div className="p-3.5 rounded-2xl bg-card-elevated dark:bg-canvas border border-line text-xs font-mono text-ink-muted flex flex-wrap items-center justify-between gap-2">
+                <span className="text-status-success font-semibold">Lien vérifié</span>
+                <span className="tabular-nums">
+                  Expire le {formatBeninDateTime(verifyInfo.expires_at)}
+                </span>
+              </div>
+            )}
 
-            <div>
-              <label
-                htmlFor="reset-new-pw"
-                className="block text-xs font-semibold text-[#0A0D14] dark:text-white mb-1.5"
-              >
-                Nouveau mot de passe (12+ caractères, majuscule, minuscule, chiffre)
-              </label>
-              <input
-                id="reset-new-pw"
-                type="password"
-                required
-                minLength={8}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full px-4 py-2.5 text-sm rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0066C5]/40"
-              />
-            </div>
+            <CivicInput
+              id="reset-email"
+              name="email"
+              type="email"
+              label="Adresse e-mail de votre compte"
+              autoComplete="email"
+              autoCapitalize="none"
+              spellCheck={false}
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="juriste@justice.bj"
+            />
 
-            <div>
-              <label
-                htmlFor="reset-confirm-pw"
-                className="block text-xs font-semibold text-[#0A0D14] dark:text-white mb-1.5"
-              >
-                Confirmer le nouveau mot de passe
-              </label>
-              <input
-                id="reset-confirm-pw"
-                type="password"
-                required
-                minLength={8}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                className="w-full px-4 py-2.5 text-sm rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0066C5]/40"
-              />
-            </div>
+            <PasswordInput
+              id="reset-new-pw"
+              name="new_password"
+              label={`Nouveau mot de passe (${minLen}+ caractères, majuscule, minuscule, chiffre)`}
+              preventAutofill
+              required
+              minLength={minLen}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+            />
+
+            <PasswordInput
+              id="reset-confirm-pw"
+              name="confirm_password"
+              label="Confirmer le nouveau mot de passe"
+              preventAutofill
+              required
+              minLength={minLen}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+            />
 
             <PillButton
               type="submit"
               variant="primary"
               size="lg"
-              disabled={submitting}
+              loading={submitting}
+              loadingLabel="Enregistrement..."
               className="w-full mt-2"
             >
-              <KeyRound className="w-4 h-4" />
-              <span>{submitting ? "Enregistrement..." : "Réinitialiser le mot de passe"}</span>
+              <KeyRound className="w-4 h-4" aria-hidden="true" />
+              <span>Réinitialiser le mot de passe</span>
             </PillButton>
           </form>
         ) : (
           <form onSubmit={handleRequestSubmit} className="flex flex-col gap-4">
-            <div>
-              <label
-                htmlFor="request-reset-email"
-                className="block text-xs font-semibold text-[#0A0D14] dark:text-white mb-1.5"
-              >
-                Adresse e-mail associée à votre compte
-              </label>
-              <input
-                id="request-reset-email"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="juriste@justice.bj"
-                className="w-full px-4 py-2.5 text-sm rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0066C5]/40"
-              />
-            </div>
+            <CivicInput
+              id="request-reset-email"
+              name="email"
+              type="email"
+              label="Adresse e-mail associée à votre compte"
+              autoComplete="email"
+              autoCapitalize="none"
+              spellCheck={false}
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="juriste@justice.bj"
+            />
 
             <PillButton
               type="submit"
               variant="primary"
               size="lg"
-              disabled={submitting || !email.trim()}
+              loading={submitting}
+              loadingLabel="Envoi..."
+              disabled={!email.trim()}
               className="w-full mt-2"
             >
-              <Mail className="w-4 h-4" />
-              <span>{submitting ? "Envoi..." : "Envoyer le lien de réinitialisation"}</span>
+              <Mail className="w-4 h-4" aria-hidden="true" />
+              <span>Envoyer le lien de réinitialisation</span>
             </PillButton>
 
             <div className="text-center pt-2">
               <Link
                 href="/login"
-                className="text-xs font-medium text-[#525866] dark:text-white/60 hover:text-[#0066C5]"
+                className="text-xs font-medium text-ink-muted hover:text-accent-link hover:underline"
               >
                 Retour à la connexion
               </Link>
