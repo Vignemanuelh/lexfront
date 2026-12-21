@@ -5,6 +5,7 @@ import { cn } from "@/lib/cn";
 
 export interface PillButtonProps {
   children: React.ReactNode;
+  id?: string;
   variant?: "primary" | "secondary" | "ghost" | "danger";
   size?: "sm" | "md" | "lg";
   href?: string;
@@ -51,6 +52,7 @@ const VARIANT_CLASSES: Record<NonNullable<PillButtonProps["variant"]>, string> =
  */
 export default function PillButton({
   children,
+  id,
   variant = "primary",
   size = "md",
   href,
@@ -87,6 +89,7 @@ export default function PillButton({
     if (isExternal) {
       return (
         <a
+          id={id}
           href={href}
           target={target ?? "_blank"}
           rel={rel ?? "noopener noreferrer"}
@@ -102,6 +105,7 @@ export default function PillButton({
 
     return (
       <Link
+        id={id}
         href={href}
         className={combinedClasses}
         title={title}
@@ -115,6 +119,7 @@ export default function PillButton({
 
   return (
     <button
+      id={id}
       type={type}
       form={form}
       role={role}

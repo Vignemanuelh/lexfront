@@ -3,13 +3,36 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2, RefreshCw, Save, SlidersHorizontal } from "lucide-react";
 import { fetchSecuritySettings, updateSecuritySettings } from "@/lib/api";
+import { formatBeninDateTime } from "@/lib/formatters";
 import type { SecuritySettingsData } from "@/lib/types";
-import { CivicCard, PillButton } from "@/components/ui";
+import {
+  CivicCard,
+  CivicInput,
+  CivicNumberStepper,
+  CivicSelect,
+  ConfirmDialog,
+  PillButton,
+  useToast,
+} from "@/components/ui";
+
+const SAMESITE_OPTIONS = [
+  { value: "lax", label: "Lax (recommandé : équilibre sécurité / navigation)" },
+  { value: "strict", label: "Strict (isolation maximale, bloque les redirections externes)" },
+  { value: "none", label: "None (inter-domaines, HTTPS obligatoire)" },
+];
+
+const COOKIE_SECURE_OPTIONS = [
+  { value: "auto", label: "Automatique (selon environnement)" },
+  { value: "true", label: "Forcé à True (HTTPS requis)" },
+  { value: "false", label: "Forcé à False (HTTP local)" },
+];
 
 export default function AdminSecuritySettingsTab() {
+  const { notify } = useToast();
   const [settings, setSettings] = useState<SecuritySettingsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -71,8 +94,14 @@ export default function AdminSecuritySettingsTab() {
     void loadSettings();
   }, [loadSettings]);
 
-  const handleSave = async (e: React.FormEvent) => {
+  const handleRequestSave = (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    setConfirmSaveOpen(true);
+  };
+
+  const executeSave = async () => {
     setSaving(true);
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -98,9 +127,16 @@ export default function AdminSecuritySettingsTab() {
         rate_limit_invite_per_min: Number(rateInvite),
       });
       hydrateForm(updated);
-      setSuccessMsg("Politique de sécurité enregistrée et appliquée immédiatement.");
+      setConfirmSaveOpen(false);
+      const message = "Politique de sécurité enregistrée et appliquée immédiatement.";
+      setSuccessMsg(message);
+      notify(message, "success");
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Échec de sauvegarde des paramètres.");
+      const message =
+        err instanceof Error ? err.message : "Échec de sauvegarde des paramètres.";
+      setErrorMsg(message);
+      setConfirmSaveOpen(false);
+      notify(message, "error");
     } finally {
       setSaving(false);
     }
@@ -108,352 +144,282 @@ export default function AdminSecuritySettingsTab() {
 
   if (loading) {
     return (
-      <CivicCard elevated className="p-8 text-center">
-        <p className="text-xs text-[#525866] dark:text-white/70">
-          Chargement des paramètres globaux de sécurité...
-        </p>
+      <CivicCard elevated className="p-6 space-y-4">
+        <div className="h-6 w-64 rounded-lg bg-surface-subtle animate-pulse" />
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="space-y-2">
+              <div className="h-3 w-32 rounded bg-surface-subtle animate-pulse" />
+              <div className="h-12 w-full rounded-xl bg-surface-subtle animate-pulse" />
+            </div>
+          ))}
+        </div>
       </CivicCard>
     );
   }
 
   return (
-    <CivicCard elevated className="w-full p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+    <CivicCard elevated className="w-full">
+      <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
         <div>
           <div className="flex items-center gap-2">
-            <SlidersHorizontal className="w-5 h-5 text-[#0066C5] dark:text-[#4EA3FF]" />
-            <h3 className="font-editorial text-2xl text-[#0A0D14] dark:text-white">
+            <SlidersHorizontal className="w-5 h-5 text-accent-link shrink-0" aria-hidden="true" />
+            <h3 className="font-editorial text-2xl text-ink font-semibold">
               Politique de sécurité globale (Super Admin)
             </h3>
           </div>
-          <p className="text-xs text-[#525866] dark:text-white/70 mt-1">
-            Modifie dynamiquement les durées de session, cookies, verrouillage anti-bruteforce et
-            TTL des jetons sans redéploiement.
+          <p className="text-xs text-ink-muted mt-1">
+            Modifie dynamiquement les durées de session, cookies, verrouillage anti-force brute et
+            durées de vie des jetons sans redéploiement.
           </p>
         </div>
 
-        <PillButton type="button" variant="secondary" size="sm" onClick={() => void loadSettings()}>
-          <RefreshCw className="w-3.5 h-3.5" />
+        <PillButton
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={() => void loadSettings()}
+        >
+          <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Recharger</span>
         </PillButton>
       </div>
 
       {errorMsg && (
-        <div className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/25 text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0" />
+        <div
+          role="alert"
+          className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/25 text-xs text-red-700 dark:text-red-300 flex items-center gap-2"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>{errorMsg}</span>
         </div>
       )}
 
       {successMsg && (
-        <div className="mb-4 p-3 rounded-xl bg-[#10B981]/10 border border-[#10B981]/25 text-xs text-[#10B981] flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
+        <div
+          role="status"
+          className="mb-4 p-3 rounded-xl bg-status-success-bg border border-emerald-500/25 text-xs text-status-success flex items-center gap-2"
+        >
+          <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>{successMsg}</span>
         </div>
       )}
 
-      <form onSubmit={handleSave} className="space-y-6">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          <div>
-            <label
-              htmlFor="sec-cookie-name"
-              className="block text-xs font-semibold text-[#0A0D14] dark:text-white mb-1"
-            >
-              Nom du cookie de session
-            </label>
-            <input
-              id="sec-cookie-name"
-              type="text"
-              required
-              value={cookieName}
-              onChange={(e) => setCookieName(e.target.value)}
-              className="w-full px-3 py-2 text-sm font-mono rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
-            />
-          </div>
+      <form onSubmit={handleRequestSave} className="space-y-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-start">
+          <CivicInput
+            id="sec-cookie-name"
+            label="Nom du cookie de session"
+            type="text"
+            required
+            fieldSize="form"
+            value={cookieName}
+            onChange={(e) => setCookieName(e.target.value)}
+            className="font-mono"
+          />
 
-          <div>
-            <label
-              htmlFor="sec-pending-cookie"
-              className="block text-xs font-semibold text-[#0A0D14] dark:text-white mb-1"
-            >
-              Nom du cookie pending 2FA
-            </label>
-            <input
-              id="sec-pending-cookie"
-              type="text"
-              required
-              value={pendingCookieName}
-              onChange={(e) => setPendingCookieName(e.target.value)}
-              className="w-full px-3 py-2 text-sm font-mono rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
-            />
-          </div>
+          <CivicInput
+            id="sec-pending-cookie"
+            label="Nom du cookie pending 2FA"
+            type="text"
+            required
+            fieldSize="form"
+            value={pendingCookieName}
+            onChange={(e) => setPendingCookieName(e.target.value)}
+            className="font-mono"
+          />
 
-          <div>
-            <label
-              htmlFor="sec-samesite"
-              className="block text-xs font-semibold text-[#0A0D14] dark:text-white mb-1"
-            >
-              Politique SameSite
-            </label>
-            <select
-              id="sec-samesite"
-              value={sameSite}
-              onChange={(e) => setSameSite(e.target.value as "lax" | "strict" | "none")}
-              className="w-full px-3 py-2 text-sm font-mono rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
-            >
-              <option value="lax">lax</option>
-              <option value="strict">strict</option>
-              <option value="none">none</option>
-            </select>
-          </div>
+          <CivicSelect
+            id="sec-samesite"
+            label="Politique SameSite"
+            fieldSize="form"
+            value={sameSite}
+            onChange={(val) => setSameSite(val as "lax" | "strict" | "none")}
+            options={SAMESITE_OPTIONS}
+          />
 
-          <div>
-            <label
-              htmlFor="sec-session-ttl"
-              className="block text-xs font-semibold text-[#0A0D14] dark:text-white mb-1"
-            >
-              TTL session standard (minutes)
-            </label>
-            <input
-              id="sec-session-ttl"
-              type="number"
-              min={5}
-              required
-              value={sessionTtl}
-              onChange={(e) => setSessionTtl(Number(e.target.value))}
-              className="w-full px-3 py-2 text-sm font-mono rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
-            />
-          </div>
+          <CivicNumberStepper
+            id="sec-session-ttl"
+            label="Durée session standard"
+            unit="minutes"
+            min={15}
+            max={43200}
+            step={15}
+            required
+            value={sessionTtl}
+            onChange={setSessionTtl}
+          />
 
-          <div>
-            <label
-              htmlFor="sec-remember-ttl"
-              className="block text-xs font-semibold text-[#0A0D14] dark:text-white mb-1"
-            >
-              TTL Remember Me (minutes)
-            </label>
-            <input
-              id="sec-remember-ttl"
-              type="number"
-              min={60}
-              required
-              value={rememberTtl}
-              onChange={(e) => setRememberTtl(Number(e.target.value))}
-              className="w-full px-3 py-2 text-sm font-mono rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
-            />
-          </div>
+          <CivicNumberStepper
+            id="sec-remember-ttl"
+            label="Durée session mémorisée"
+            unit="minutes"
+            min={60}
+            max={129600}
+            step={60}
+            required
+            value={rememberTtl}
+            onChange={setRememberTtl}
+          />
 
-          <div>
-            <label
-              htmlFor="sec-pending-ttl"
-              className="block text-xs font-semibold text-[#0A0D14] dark:text-white mb-1"
-            >
-              TTL session pending 2FA (minutes)
-            </label>
-            <input
-              id="sec-pending-ttl"
-              type="number"
-              min={2}
-              required
-              value={pending2faTtl}
-              onChange={(e) => setPending2faTtl(Number(e.target.value))}
-              className="w-full px-3 py-2 text-sm font-mono rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
-            />
-          </div>
+          <CivicNumberStepper
+            id="sec-pending-ttl"
+            label="Durée session attente 2FA"
+            unit="minutes"
+            min={3}
+            max={60}
+            step={1}
+            required
+            value={pending2faTtl}
+            onChange={setPending2faTtl}
+          />
 
-          <div>
-            <label
-              htmlFor="sec-cookie-secure"
-              className="block text-xs font-semibold text-[#0A0D14] dark:text-white mb-1"
-            >
-              Cookie Secure (effectif : {settings?.effective_cookie_secure ? "HTTPS" : "HTTP"})
-            </label>
-            <select
-              id="sec-cookie-secure"
-              value={cookieSecureMode}
-              onChange={(e) => setCookieSecureMode(e.target.value as "auto" | "true" | "false")}
-              className="w-full px-3 py-2 text-sm font-mono rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
-            >
-              <option value="auto">Automatique (selon environnement)</option>
-              <option value="true">Forcé à True (HTTPS requis)</option>
-              <option value="false">Forcé à False</option>
-            </select>
-          </div>
+          <CivicSelect
+            id="sec-cookie-secure"
+            label={`Cookie Secure (effectif : ${settings?.effective_cookie_secure ? "HTTPS" : "HTTP"})`}
+            fieldSize="form"
+            value={cookieSecureMode}
+            onChange={(val) => setCookieSecureMode(val as "auto" | "true" | "false")}
+            options={COOKIE_SECURE_OPTIONS}
+          />
 
-          <div>
-            <label
-              htmlFor="sec-cookie-domain"
-              className="block text-xs font-semibold text-[#0A0D14] dark:text-white mb-1"
-            >
-              Cookie Domain (optionnel)
-            </label>
-            <input
-              id="sec-cookie-domain"
-              type="text"
-              placeholder=".lexbenin.bj"
-              value={cookieDomain}
-              onChange={(e) => setCookieDomain(e.target.value)}
-              className="w-full px-3 py-2 text-sm font-mono rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
-            />
-          </div>
+          <CivicInput
+            id="sec-cookie-domain"
+            label="Domaine du cookie (optionnel)"
+            type="text"
+            fieldSize="form"
+            placeholder=".lexbenin.bj"
+            value={cookieDomain}
+            onChange={(e) => setCookieDomain(e.target.value)}
+            className="font-mono"
+          />
 
-          <div>
-            <label
-              htmlFor="sec-pw-min"
-              className="block text-xs font-semibold text-[#0A0D14] dark:text-white mb-1"
-            >
-              Longueur min. mot de passe
-            </label>
-            <input
-              id="sec-pw-min"
-              type="number"
-              min={8}
-              max={128}
-              required
-              value={passwordMinLen}
-              onChange={(e) => setPasswordMinLen(Number(e.target.value))}
-              className="w-full px-3 py-2 text-sm font-mono rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
-            />
-          </div>
+          <CivicNumberStepper
+            id="sec-pw-min"
+            label="Longueur min. mot de passe"
+            unit="caractères"
+            min={8}
+            max={128}
+            step={1}
+            required
+            value={passwordMinLen}
+            onChange={setPasswordMinLen}
+          />
 
-          <div>
-            <label
-              htmlFor="sec-max-attempts"
-              className="block text-xs font-semibold text-[#0A0D14] dark:text-white mb-1"
-            >
-              Essais login avant verrouillage
-            </label>
-            <input
-              id="sec-max-attempts"
-              type="number"
-              min={3}
-              required
-              value={maxAttempts}
-              onChange={(e) => setMaxAttempts(Number(e.target.value))}
-              className="w-full px-3 py-2 text-sm font-mono rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
-            />
-          </div>
+          <CivicNumberStepper
+            id="sec-max-attempts"
+            label="Essais login avant verrouillage"
+            min={3}
+            max={20}
+            step={1}
+            required
+            value={maxAttempts}
+            onChange={setMaxAttempts}
+          />
 
-          <div>
-            <label
-              htmlFor="sec-lockout-mins"
-              className="block text-xs font-semibold text-[#0A0D14] dark:text-white mb-1"
-            >
-              Durée verrouillage (minutes)
-            </label>
-            <input
-              id="sec-lockout-mins"
-              type="number"
-              min={1}
-              required
-              value={lockoutMins}
-              onChange={(e) => setLockoutMins(Number(e.target.value))}
-              className="w-full px-3 py-2 text-sm font-mono rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
-            />
-          </div>
+          <CivicNumberStepper
+            id="sec-lockout-mins"
+            label="Durée de verrouillage"
+            unit="minutes"
+            min={1}
+            max={1440}
+            step={1}
+            required
+            value={lockoutMins}
+            onChange={setLockoutMins}
+          />
 
-          <div>
-            <label
-              htmlFor="sec-invite-ttl"
-              className="block text-xs font-semibold text-[#0A0D14] dark:text-white mb-1"
-            >
-              TTL lien invitation (minutes)
-            </label>
-            <input
-              id="sec-invite-ttl"
-              type="number"
-              min={5}
-              required
-              value={inviteTtl}
-              onChange={(e) => setInviteTtl(Number(e.target.value))}
-              className="w-full px-3 py-2 text-sm font-mono rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
-            />
-          </div>
+          <CivicNumberStepper
+            id="sec-invite-ttl"
+            label="Validité lien d'invitation"
+            unit="minutes"
+            min={10}
+            max={10080}
+            step={10}
+            required
+            value={inviteTtl}
+            onChange={setInviteTtl}
+          />
 
-          <div>
-            <label
-              htmlFor="sec-reset-ttl"
-              className="block text-xs font-semibold text-[#0A0D14] dark:text-white mb-1"
-            >
-              TTL reset mot de passe (minutes)
-            </label>
-            <input
-              id="sec-reset-ttl"
-              type="number"
-              min={2}
-              required
-              value={resetTtl}
-              onChange={(e) => setResetTtl(Number(e.target.value))}
-              className="w-full px-3 py-2 text-sm font-mono rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
-            />
-          </div>
+          <CivicNumberStepper
+            id="sec-reset-ttl"
+            label="Validité reset mot de passe"
+            unit="minutes"
+            min={2}
+            max={120}
+            step={1}
+            required
+            value={resetTtl}
+            onChange={setResetTtl}
+          />
 
-          <div>
-            <label
-              htmlFor="sec-otp-ttl"
-              className="block text-xs font-semibold text-[#0A0D14] dark:text-white mb-1"
-            >
-              TTL code OTP 2FA (minutes)
-            </label>
-            <input
-              id="sec-otp-ttl"
-              type="number"
-              min={2}
-              required
-              value={otpTtl}
-              onChange={(e) => setOtpTtl(Number(e.target.value))}
-              className="w-full px-3 py-2 text-sm font-mono rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
-            />
-          </div>
+          <CivicNumberStepper
+            id="sec-otp-ttl"
+            label="Validité code OTP 2FA"
+            unit="minutes"
+            min={2}
+            max={60}
+            step={1}
+            required
+            value={otpTtl}
+            onChange={setOtpTtl}
+          />
 
-          <div>
-            <label
-              htmlFor="sec-rate-auth"
-              className="block text-xs font-semibold text-[#0A0D14] dark:text-white mb-1"
-            >
-              Rate-limit login / 2FA (req/min)
-            </label>
-            <input
-              id="sec-rate-auth"
-              type="number"
-              min={3}
-              required
-              value={rateAuth}
-              onChange={(e) => setRateAuth(Number(e.target.value))}
-              className="w-full px-3 py-2 text-sm font-mono rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
-            />
-          </div>
+          <CivicNumberStepper
+            id="sec-rate-auth"
+            label="Limite requêtes login / 2FA"
+            unit="req/min"
+            min={3}
+            max={120}
+            step={1}
+            required
+            value={rateAuth}
+            onChange={setRateAuth}
+          />
 
-          <div>
-            <label
-              htmlFor="sec-rate-invite"
-              className="block text-xs font-semibold text-[#0A0D14] dark:text-white mb-1"
-            >
-              Rate-limit invitation (req/min)
-            </label>
-            <input
-              id="sec-rate-invite"
-              type="number"
-              min={3}
-              required
-              value={rateInvite}
-              onChange={(e) => setRateInvite(Number(e.target.value))}
-              className="w-full px-3 py-2 text-sm font-mono rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
-            />
-          </div>
+          <CivicNumberStepper
+            id="sec-rate-invite"
+            label="Limite requêtes invitation"
+            unit="req/min"
+            min={3}
+            max={120}
+            step={1}
+            required
+            value={rateInvite}
+            onChange={setRateInvite}
+          />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-black/10 dark:border-white/10">
-          <span className="text-xs font-mono text-[#525866] dark:text-white/55">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-line">
+          <span className="text-xs font-mono text-ink-muted tabular-nums">
             Dernière modification :{" "}
-            {settings?.updated_at ? new Date(settings.updated_at).toLocaleString("fr-FR") : "-"}
+            {settings?.updated_at ? formatBeninDateTime(settings.updated_at) : "Non modifiée"}
           </span>
-          <PillButton type="submit" variant="primary" size="lg" disabled={saving}>
-            <Save className="w-4 h-4" />
-            <span>{saving ? "Application..." : "Appliquer la politique de sécurité"}</span>
+          <PillButton
+            type="submit"
+            variant="primary"
+            size="lg"
+            loading={saving}
+            loadingLabel="Application..."
+          >
+            <Save className="w-4 h-4" aria-hidden="true" />
+            <span>Appliquer la politique de sécurité</span>
           </PillButton>
         </div>
       </form>
+
+      <ConfirmDialog
+        open={confirmSaveOpen}
+        title="Appliquer la nouvelle politique de sécurité ?"
+        description="Ces paramètres (durées de session, cookies, verrouillage et limites de requêtes) s'appliquent immédiatement à l'ensemble de la plateforme sans redéploiement."
+        confirmLabel="Confirmer et appliquer"
+        cancelLabel="Annuler"
+        isSubmitting={saving}
+        onConfirm={() => void executeSave()}
+        onCancel={() => {
+          if (!saving) setConfirmSaveOpen(false);
+        }}
+      />
     </CivicCard>
   );
 }

@@ -1,15 +1,15 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
-  BarChart3,
   BookOpen,
   CheckCircle2,
   FileUp,
   Inbox,
   Lock,
   LogOut,
+  BarChart3,
   RefreshCw,
   Send,
   ShieldCheck,
@@ -32,19 +32,33 @@ import {
   ROLE_LABELS,
   useAuth,
 } from "@/lib/auth";
+import {
+  ESCALATION_REASON_LABELS,
+  ESCALATION_STATUS_LABELS,
+  formatBeninDateTime,
+  getHumanLabel,
+} from "@/lib/formatters";
 import type { PartnerEscalationItem, PartnerMetrics } from "@/lib/types";
 import {
   BeninFlag,
   CivicCard,
+  CivicInput,
+  CivicSelect,
+  CivicTextarea,
+  ConfirmDialog,
   PageContainer,
   PageHeader,
+  PaginationBar,
   PillButton,
+  StatCard,
   VerdictBadge,
+  useToast,
 } from "@/components/ui";
 import SecurityProfileCard from "@/components/auth/SecurityProfileCard";
 import SessionsManager from "@/components/auth/SessionsManager";
 import AdminUsersTab from "@/components/partner/AdminUsersTab";
 import AdminSecuritySettingsTab from "@/components/partner/AdminSecuritySettingsTab";
+import PartnerMobileNav, { type PartnerNavTabItem } from "@/components/partner/PartnerMobileNav";
 
 type PartnerTab =
   | "dossiers"
@@ -54,14 +68,23 @@ type PartnerTab =
   | "securite"
   | "mon-compte";
 
-const ESCALATION_STATUS_LABELS: Record<PartnerEscalationItem["status"], string> = {
-  PENDING: "En attente",
-  IN_REVIEW: "En cours d'analyse",
-  RESOLVED: "Résolu",
-  REJECTED: "Rejeté",
-};
+const STATUS_FILTER_OPTIONS = [
+  { value: "ALL", label: "Tous les statuts" },
+  { value: "PENDING", label: "En attente" },
+  { value: "IN_REVIEW", label: "En cours d'analyse" },
+  { value: "RESOLVED", label: "Résolu" },
+  { value: "REJECTED", label: "Rejeté" },
+];
+
+const DOSSIER_STATUS_OPTIONS = [
+  { value: "PENDING", label: "En attente" },
+  { value: "IN_REVIEW", label: "En cours d'analyse" },
+  { value: "RESOLVED", label: "Résolu" },
+  { value: "REJECTED", label: "Rejeté" },
+];
 
 export default function PartenairePage() {
+  const { notify } = useToast();
   const {
     user,
     isAuthenticated,
@@ -79,6 +102,8 @@ export default function PartenairePage() {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [loadingEscalations, setLoadingEscalations] = useState<boolean>(false);
   const [escalationsError, setEscalationsError] = useState<string | null>(null);
+  const [page, setPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(10);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mobileShowDetail, setMobileShowDetail] = useState<boolean>(false);
@@ -96,6 +121,7 @@ export default function PartenairePage() {
 
   // Ingestion Corpus réelle
   const [corpusFile, setCorpusFile] = useState<File | null>(null);
+  const [confirmCorpusOpen, setConfirmCorpusOpen] = useState<boolean>(false);
   const [uploadingCorpus, setUploadingCorpus] = useState<boolean>(false);
   const [corpusError, setCorpusError] = useState<string | null>(null);
   const [corpusResult, setCorpusResult] = useState<{
@@ -113,6 +139,7 @@ export default function PartenairePage() {
     try {
       const items = await fetchPartnerEscalations(statusFilter, searchQuery);
       setEscalations(items);
+      setPage(1);
       if (items.length > 0 && user) {
         const current = items[0];
         setDraftStatus(current.status);
@@ -159,6 +186,21 @@ export default function PartenairePage() {
     }
   }, [isAuthenticated, user, loadEscalations, loadMetrics]);
 
+  // Réinitialiser l'onglet actif si le rôle utilisateur change et retire l'accès à l'onglet courant
+  useEffect(() => {
+    if (!user) return;
+    if (activeTab === "corpus" && !canManageCorpus(user.role)) setActiveTab("dossiers");
+    else if (activeTab === "comptes" && !canManageUsers(user.role)) setActiveTab("dossiers");
+    else if (activeTab === "securite" && !canManageSecuritySettings(user.role)) {
+      setActiveTab("dossiers");
+    }
+  }, [user, activeTab]);
+
+  const paginatedEscalations = useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return escalations.slice(start, start + pageSize);
+  }, [escalations, page, pageSize]);
+
   const selectedEscalation =
     escalations.find((e) => e.id === selectedId) || escalations[0] || null;
 
@@ -188,19 +230,28 @@ export default function PartenairePage() {
       setEscalations((prev) =>
         prev.map((item) => (item.id === updated.id ? updated : item))
       );
-      setDossierFeedback("Dossier mis à jour et journalisé avec succès.");
+      const msg = "Dossier mis à jour et journalisé avec succès.";
+      setDossierFeedback(msg);
+      notify(msg, "success");
       await loadMetrics();
     } catch (err) {
-      setEscalationsError(
-        err instanceof Error ? err.message : "Erreur lors de la mise à jour du dossier."
-      );
+      const msg =
+        err instanceof Error ? err.message : "Erreur lors de la mise à jour du dossier.";
+      setEscalationsError(msg);
+      notify(msg, "error");
     } finally {
       setSavingDossier(false);
     }
   };
 
-  const handleCorpusUpload = async (e: React.FormEvent) => {
+  const handleRequestCorpusUpload = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!corpusFile) return;
+    setCorpusError(null);
+    setConfirmCorpusOpen(true);
+  };
+
+  const executeCorpusUpload = async () => {
     if (!corpusFile) return;
     setUploadingCorpus(true);
     setCorpusError(null);
@@ -215,11 +266,15 @@ export default function PartenairePage() {
         updated_articles: res.updated_articles,
       });
       setCorpusFile(null);
+      setConfirmCorpusOpen(false);
+      notify(`Corpus indexé : ${res.total_articles} articles.`, "success");
       await loadMetrics();
     } catch (err) {
-      setCorpusError(
-        err instanceof Error ? err.message : "Échec de l'indexation du corpus JSON."
-      );
+      const msg =
+        err instanceof Error ? err.message : "Échec de l'indexation du corpus JSON.";
+      setCorpusError(msg);
+      setConfirmCorpusOpen(false);
+      notify(msg, "error");
     } finally {
       setUploadingCorpus(false);
     }
@@ -233,10 +288,9 @@ export default function PartenairePage() {
           title="Portail Partenaires & Administration"
           subtitle="Vérification de votre session chiffrée en cours..."
         />
-        <CivicCard elevated className="w-full max-w-lg p-8 text-center">
-          <p className="text-sm text-[#525866] dark:text-white/70">
-            Chargement de votre espace sécurisé...
-          </p>
+        <CivicCard elevated className="w-full max-w-lg text-center space-y-3">
+          <div className="h-4 w-48 mx-auto rounded bg-surface-subtle animate-pulse" />
+          <p className="text-sm text-ink-muted">Chargement de votre espace sécurisé...</p>
         </CivicCard>
       </PageContainer>
     );
@@ -246,20 +300,20 @@ export default function PartenairePage() {
     return (
       <PageContainer maxWidth="max-w-4xl" className="pb-24 sm:pb-28">
         <PageHeader
-          badge="Accès Restreint — RBAC & 2FA"
+          badge="Accès Restreint · RBAC & 2FA"
           title="Espace Partenaire & Juristes"
           subtitle="Connectez-vous avec votre compte personnel sécurisé par double authentification pour traiter les escalades citoyennes et consulter les indicateurs."
         />
 
-        <CivicCard elevated className="w-full max-w-lg p-6 sm:p-8 flex flex-col items-center text-center gap-5">
-          <div className="w-12 h-12 rounded-2xl bg-[#0066C5]/10 text-[#0066C5] dark:text-[#4EA3FF] flex items-center justify-center">
-            <Lock className="w-6 h-6" />
+        <CivicCard elevated className="w-full max-w-lg flex flex-col items-center text-center gap-5">
+          <div className="w-12 h-12 rounded-2xl bg-accent/10 text-accent-link flex items-center justify-center">
+            <Lock className="w-6 h-6" aria-hidden="true" />
           </div>
           <div>
-            <h2 className="font-editorial text-2xl text-[#0A0D14] dark:text-white mb-2">
+            <h2 className="font-editorial text-2xl text-ink font-semibold mb-2">
               Authentification requise
             </h2>
-            <p className="text-sm text-[#525866] dark:text-white/70 leading-relaxed">
+            <p className="text-sm text-ink-muted leading-relaxed">
               L&apos;accès par clé partagée statique a été remplacé par des comptes nominatifs
               (Super Admin, Admin, Juriste Partenaire, Auditeur) avec sessions chiffrées en base et
               vérification en deux étapes.
@@ -267,7 +321,7 @@ export default function PartenairePage() {
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3 w-full">
             <PillButton href="/login?next=/partenaire" variant="primary" size="lg">
-              <ShieldCheck className="w-4 h-4" />
+              <ShieldCheck className="w-4 h-4" aria-hidden="true" />
               <span>Se connecter</span>
             </PillButton>
             <PillButton href="/reset-password" variant="secondary" size="md">
@@ -284,52 +338,89 @@ export default function PartenairePage() {
   const showUsersTab = canManageUsers(user.role);
   const showSecurityTab = canManageSecuritySettings(user.role);
 
-  const tabs: { id: PartnerTab; label: string; icon: React.ReactNode }[] = [
-    { id: "dossiers", label: "Dossiers & Escalades", icon: <Inbox className="w-4 h-4" /> },
-    { id: "audit", label: "Audit & Métriques", icon: <BarChart3 className="w-4 h-4" /> },
+  const tabs: PartnerNavTabItem<PartnerTab>[] = [
+    {
+      id: "dossiers",
+      label: "Dossiers & Escalades",
+      shortLabel: "Dossiers",
+      icon: <Inbox className="w-4 h-4" aria-hidden="true" />,
+    },
+    {
+      id: "audit",
+      label: "Audit & Métriques",
+      shortLabel: "Audit",
+      icon: <BarChart3 className="w-4 h-4" aria-hidden="true" />,
+    },
     ...(showCorpusTab
-      ? [{ id: "corpus" as const, label: "Corpus & Ingestion", icon: <BookOpen className="w-4 h-4" /> }]
+      ? [
+          {
+            id: "corpus" as const,
+            label: "Corpus & Ingestion",
+            shortLabel: "Corpus",
+            icon: <BookOpen className="w-4 h-4" aria-hidden="true" />,
+          },
+        ]
       : []),
     ...(showUsersTab
-      ? [{ id: "comptes" as const, label: "Comptes & Audit", icon: <Users className="w-4 h-4" /> }]
+      ? [
+          {
+            id: "comptes" as const,
+            label: "Comptes & Audit",
+            shortLabel: "Comptes",
+            icon: <Users className="w-4 h-4" aria-hidden="true" />,
+          },
+        ]
       : []),
     ...(showSecurityTab
       ? [
           {
             id: "securite" as const,
             label: "Sécurité & Paramètres",
-            icon: <SlidersHorizontal className="w-4 h-4" />,
+            shortLabel: "Sécurité",
+            icon: <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />,
           },
         ]
       : []),
-    { id: "mon-compte", label: "Mon Compte & Sessions", icon: <UserCog className="w-4 h-4" /> },
+    {
+      id: "mon-compte",
+      label: "Mon Compte & Sessions",
+      shortLabel: "Compte",
+      icon: <UserCog className="w-4 h-4" aria-hidden="true" />,
+    },
   ];
 
   return (
-    <PageContainer maxWidth="max-w-6xl" className="pb-24 sm:pb-28">
+    <PageContainer
+      maxWidth="max-w-6xl"
+      className="pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-28"
+    >
       <PageHeader
         badge="Permanence Juridique & Gouvernance LexBénin"
         title="Espace Partenaire"
-        subtitle="Traitement des zones grises du Code du numérique, audit RAG en temps réel et gestion des habilitations."
+        subtitle="Traitement des zones grises du Code du numérique, audit en temps réel et gestion des habilitations."
       />
 
       {/* Bandeau d'identité et déconnexion */}
-      <CivicCard elevated className="w-full p-4 sm:p-5 mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <CivicCard
+        elevated
+        padding="sm"
+        className="w-full mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4"
+      >
         <div className="flex items-center gap-3 min-w-0">
           <BeninFlag />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-semibold text-sm text-[#0A0D14] dark:text-white truncate">
+              <span className="font-semibold text-sm text-ink truncate">
                 {user.full_name || user.username}
               </span>
               <span
                 data-testid="partner-role-badge"
-                className="px-2.5 py-0.5 rounded-full text-xs font-mono font-medium bg-[#0066C5]/10 text-[#0066C5] dark:text-[#4EA3FF] border border-[#0066C5]/20"
+                className="px-2.5 py-0.5 rounded-full text-xs font-mono font-medium bg-accent/10 text-accent-link border border-accent/20"
               >
                 {ROLE_LABELS[user.role]}
               </span>
             </div>
-            <p className="text-xs font-mono text-[#525866] dark:text-white/65 truncate">
+            <p className="text-xs font-mono text-ink-muted truncate">
               {user.email}
               {user.organization ? ` • ${user.organization}` : ""}
             </p>
@@ -343,7 +434,7 @@ export default function PartenairePage() {
             size="sm"
             onClick={() => void logout()}
           >
-            <LogOut className="w-3.5 h-3.5" />
+            <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Déconnexion</span>
           </PillButton>
         </div>
@@ -354,7 +445,7 @@ export default function PartenairePage() {
           data-testid="auditor-readonly-banner"
           className="w-full mb-6 px-4 py-3 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2"
         >
-          <Lock className="w-4 h-4 shrink-0" />
+          <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>
             Mode Auditeur (lecture seule) : vous pouvez consulter les dossiers, les métriques et
             gérer vos propres sessions sans modifier les dossiers citoyens ni le corpus.
@@ -362,10 +453,11 @@ export default function PartenairePage() {
         </div>
       )}
 
-      {/* Navigation par onglets */}
-      <nav
+      {/* Navigation par onglets (bureau / tablette) */}
+      <div
+        role="tablist"
         aria-label="Sections espace partenaire"
-        className="w-full flex flex-wrap items-center gap-2 mb-6"
+        className="hidden md:flex w-full flex-wrap items-center gap-2 mb-6"
       >
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
@@ -373,6 +465,10 @@ export default function PartenairePage() {
             <PillButton
               key={tab.id}
               type="button"
+              role="tab"
+              aria-selected={isActive}
+              aria-controls={`panel-${tab.id}`}
+              id={`tab-${tab.id}`}
               variant={isActive ? "primary" : "secondary"}
               size="sm"
               onClick={() => setActiveTab(tab.id)}
@@ -382,31 +478,47 @@ export default function PartenairePage() {
             </PillButton>
           );
         })}
-      </nav>
+      </div>
+
+      {/* Navigation basse mobile RBAC */}
+      <PartnerMobileNav
+        tabs={tabs}
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+      />
 
       {/* ONGLET 1 : DOSSIERS & ESCALADES */}
       {activeTab === "dossiers" && (
-        <div className="w-full space-y-4">
-          <CivicCard elevated className="p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2 flex-1">
-              <select
-                aria-label="Filtrer par statut"
+        <div
+          id="panel-dossiers"
+          role="tabpanel"
+          aria-labelledby="tab-dossiers"
+          className="w-full space-y-4"
+        >
+          <CivicCard
+            elevated
+            padding="sm"
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 flex-1">
+              <CivicSelect
+                label="Filtrer par statut"
+                srOnlyLabel
+                fieldSize="filter"
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="px-3 py-2 text-xs rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
-              >
-                <option value="ALL">Tous les statuts</option>
-                <option value="PENDING">En attente</option>
-                <option value="IN_REVIEW">En cours d&apos;analyse</option>
-                <option value="RESOLVED">Résolu</option>
-                <option value="REJECTED">Rejeté</option>
-              </select>
-              <input
+                onChange={setStatusFilter}
+                options={STATUS_FILTER_OPTIONS}
+                containerClassName="w-full sm:w-52"
+              />
+              <CivicInput
+                label="Rechercher un dossier"
+                srOnlyLabel
                 type="search"
+                fieldSize="filter"
                 placeholder="Rechercher référence, question, contact..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="flex-1 min-w-[200px] px-3.5 py-2 text-xs rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
+                containerClassName="flex-1 min-w-[200px]"
               />
             </div>
             <PillButton
@@ -415,28 +527,51 @@ export default function PartenairePage() {
               size="sm"
               onClick={() => void loadEscalations()}
               disabled={loadingEscalations}
+              className="self-start sm:self-auto"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loadingEscalations ? "animate-spin" : ""}`} />
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${loadingEscalations ? "animate-spin" : ""}`}
+                aria-hidden="true"
+              />
               <span>Actualiser</span>
             </PillButton>
           </CivicCard>
 
           {escalationsError && (
-            <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/25 text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{escalationsError}</span>
+            <div
+              role="alert"
+              className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/25 text-xs text-red-700 dark:text-red-300 flex flex-wrap items-center justify-between gap-2"
+            >
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{escalationsError}</span>
+              </div>
+              <PillButton
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => void loadEscalations()}
+              >
+                Réessayer
+              </PillButton>
             </div>
           )}
 
           {loadingEscalations ? (
-            <CivicCard elevated className="p-8 text-center">
-              <p className="text-xs text-[#525866] dark:text-white/70">
-                Chargement des dossiers d&apos;escalade...
-              </p>
-            </CivicCard>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6" aria-busy="true">
+              <div className="lg:col-span-5 space-y-3">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="h-24 rounded-2xl bg-card border border-line animate-pulse"
+                  />
+                ))}
+              </div>
+              <div className="hidden lg:block lg:col-span-7 h-72 rounded-2xl bg-card border border-line animate-pulse" />
+            </div>
           ) : escalations.length === 0 ? (
-            <CivicCard elevated className="p-8 text-center">
-              <p className="text-sm text-[#525866] dark:text-white/70">
+            <CivicCard elevated className="text-center">
+              <p className="text-sm text-ink-muted">
                 Aucun dossier d&apos;escalade pour ces critères.
               </p>
             </CivicCard>
@@ -447,7 +582,7 @@ export default function PartenairePage() {
                   mobileShowDetail ? "hidden lg:block" : "block"
                 }`}
               >
-                {escalations.map((item) => {
+                {paginatedEscalations.map((item) => {
                   const isSelected = selectedEscalation?.id === item.id;
                   return (
                     <button
@@ -457,75 +592,86 @@ export default function PartenairePage() {
                         setSelectedId(item.id);
                         setMobileShowDetail(true);
                       }}
-                      className={`w-full text-left p-4 rounded-2xl border transition-all ${
+                      className={`w-full text-left p-4 rounded-2xl border transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus ${
                         isSelected
-                          ? "bg-[#0066C5]/10 border-[#0066C5]/40"
-                          : "bg-white dark:bg-[#0F1217] border-black/10 dark:border-white/10 hover:border-[#0066C5]/30"
+                          ? "bg-accent/10 border-accent/40 shadow-xs"
+                          : "bg-card border-line hover:border-accent/30"
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <span className="font-mono text-xs font-semibold text-[#0066C5] dark:text-[#4EA3FF]">
+                        <span className="font-mono text-xs font-semibold text-accent-link">
                           {item.reference_number}
                         </span>
-                        <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-black/5 dark:bg-white/10 text-[#0A0D14] dark:text-white">
-                          {ESCALATION_STATUS_LABELS[item.status]}
+                        <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-surface-subtle text-ink border border-line">
+                          {getHumanLabel(ESCALATION_STATUS_LABELS, item.status)}
                         </span>
                       </div>
-                      <p className="text-xs font-medium text-[#0A0D14] dark:text-white line-clamp-2 mb-1">
+                      <p className="text-xs font-medium text-ink line-clamp-2 mb-1">
                         {item.question_summary}
                       </p>
-                      <p className="text-[11px] font-mono text-[#525866] dark:text-white/60">
-                        {item.citizen_contact} •{" "}
-                        {new Date(item.created_at).toLocaleDateString("fr-FR")}
+                      <p className="text-[11px] font-mono text-ink-muted tabular-nums">
+                        {item.citizen_contact} • {formatBeninDateTime(item.created_at)}
                       </p>
                     </button>
                   );
                 })}
+
+                <PaginationBar
+                  page={page}
+                  pageSize={pageSize}
+                  totalItems={escalations.length}
+                  onPageChange={setPage}
+                  onPageSizeChange={(size) => {
+                    setPageSize(size);
+                    setPage(1);
+                  }}
+                  label="Pagination des dossiers"
+                />
               </div>
 
               {selectedEscalation && (
                 <CivicCard
                   elevated
-                  className={`lg:col-span-7 p-6 space-y-4 ${
+                  className={`lg:col-span-7 lg:sticky lg:top-24 lg:self-start space-y-4 ${
                     mobileShowDetail ? "block" : "hidden lg:block"
                   }`}
                 >
                   <button
                     type="button"
                     onClick={() => setMobileShowDetail(false)}
-                    className="lg:hidden inline-flex items-center gap-1.5 text-xs font-semibold text-[#0066C5] dark:text-[#4EA3FF] hover:underline"
+                    className="lg:hidden inline-flex items-center gap-1.5 min-h-11 text-xs font-semibold text-accent-link hover:underline cursor-pointer"
                   >
                     ← Retour à la liste des dossiers
                   </button>
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-black/10 dark:border-white/10">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-line">
                     <div>
-                      <span className="font-mono text-xs text-[#0066C5] dark:text-[#4EA3FF]">
+                      <span className="font-mono text-xs text-accent-link">
                         {selectedEscalation.reference_number}
                       </span>
-                      <h3 className="font-editorial text-2xl text-[#0A0D14] dark:text-white">
+                      <h3 className="font-editorial text-2xl text-ink font-semibold">
                         Détail du dossier citoyen
                       </h3>
                     </div>
-                    <span className="font-mono text-xs px-2.5 py-1 rounded-full bg-black/5 dark:bg-white/10 text-[#0A0D14] dark:text-white">
-                      Motif : {selectedEscalation.reason}
+                    <span className="font-sans text-xs font-medium px-2.5 py-1 rounded-full bg-surface-subtle border border-line text-ink">
+                      {getHumanLabel(ESCALATION_REASON_LABELS, selectedEscalation.reason)}
                     </span>
                   </div>
 
                   <div className="space-y-2 text-xs">
-                    <p className="text-[#525866] dark:text-white/70">
-                      <strong className="text-[#0A0D14] dark:text-white">Contact citoyen :</strong>{" "}
+                    <p className="text-ink-muted">
+                      <strong className="text-ink">Contact citoyen :</strong>{" "}
                       <span className="font-mono">{selectedEscalation.citizen_contact}</span>
                     </p>
-                    <p className="text-[#0A0D14] dark:text-white leading-relaxed p-3.5 rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/10 dark:border-white/10">
+                    <p className="text-ink leading-relaxed p-3.5 rounded-xl bg-surface-subtle border border-line">
                       {selectedEscalation.question_summary}
                     </p>
                   </div>
 
                   {selectedEscalation.interaction_context && (
-                    <div className="p-4 rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/10 dark:border-white/10 space-y-2">
+                    <div className="p-4 rounded-xl bg-surface-subtle border border-line space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[#0A0D14] dark:text-white">
-                          Analyse RAG initiale
+                        <span className="text-xs font-semibold text-ink">
+                          Analyse initiale de l&apos;assistant
                         </span>
                         {selectedEscalation.interaction_context.statut_legal && (
                           <VerdictBadge
@@ -535,14 +681,14 @@ export default function PartenairePage() {
                         )}
                       </div>
                       {selectedEscalation.interaction_context.articles_cites && (
-                        <p className="text-[11px] font-mono text-[#0066C5] dark:text-[#4EA3FF]">
+                        <p className="text-[11px] font-mono text-accent-link">
                           Articles :{" "}
                           {selectedEscalation.interaction_context.articles_cites.join(", ") ||
                             "Aucun"}
                         </p>
                       )}
                       {selectedEscalation.interaction_context.explication_vulgarisee && (
-                        <p className="text-xs text-[#525866] dark:text-white/75 leading-relaxed">
+                        <p className="text-xs text-ink-muted leading-relaxed">
                           {selectedEscalation.interaction_context.explication_vulgarisee}
                         </p>
                       )}
@@ -550,86 +696,68 @@ export default function PartenairePage() {
                   )}
 
                   {dossierFeedback && (
-                    <div className="p-3 rounded-xl bg-[#10B981]/10 border border-[#10B981]/25 text-xs text-[#10B981] flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <div
+                      role="status"
+                      className="p-3 rounded-xl bg-status-success-bg border border-emerald-500/25 text-xs text-status-success flex items-center gap-2"
+                    >
+                      <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span>{dossierFeedback}</span>
                     </div>
                   )}
 
                   {canWrite ? (
-                    <form onSubmit={handleSaveEscalation} className="space-y-3 pt-2">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label
-                            htmlFor="dossier-status"
-                            className="block text-xs font-semibold text-[#0A0D14] dark:text-white mb-1"
-                          >
-                            Statut du dossier
-                          </label>
-                          <select
-                            id="dossier-status"
-                            value={draftStatus}
-                            onChange={(e) =>
-                              setDraftStatus(e.target.value as PartnerEscalationItem["status"])
-                            }
-                            className="w-full px-3 py-2 text-xs rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
-                          >
-                            <option value="PENDING">En attente</option>
-                            <option value="IN_REVIEW">En cours d&apos;analyse</option>
-                            <option value="RESOLVED">Résolu</option>
-                            <option value="REJECTED">Rejeté</option>
-                          </select>
-                        </div>
+                    <form onSubmit={handleSaveEscalation} className="space-y-4 pt-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+                        <CivicSelect
+                          id="dossier-status"
+                          label="Statut du dossier"
+                          fieldSize="form"
+                          value={draftStatus}
+                          onChange={(val) =>
+                            setDraftStatus(val as PartnerEscalationItem["status"])
+                          }
+                          options={DOSSIER_STATUS_OPTIONS}
+                        />
 
-                        <div>
-                          <label
-                            htmlFor="dossier-jurist"
-                            className="block text-xs font-semibold text-[#0A0D14] dark:text-white mb-1"
-                          >
-                            Juriste assigné
-                          </label>
-                          <input
-                            id="dossier-jurist"
-                            type="text"
-                            value={draftJurist}
-                            onChange={(e) => setDraftJurist(e.target.value)}
-                            className="w-full px-3 py-2 text-xs rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
-                          />
-                        </div>
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor="dossier-response"
-                          className="block text-xs font-semibold text-[#0A0D14] dark:text-white mb-1"
-                        >
-                          Avis juridique / Recommandation
-                        </label>
-                        <textarea
-                          id="dossier-response"
-                          rows={4}
-                          value={draftResponse}
-                          onChange={(e) => setDraftResponse(e.target.value)}
-                          placeholder="Rédigez la qualification juridique et les démarches recommandées..."
-                          className="w-full px-3.5 py-2.5 text-xs rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
+                        <CivicInput
+                          id="dossier-jurist"
+                          label="Juriste assigné"
+                          type="text"
+                          fieldSize="form"
+                          value={draftJurist}
+                          onChange={(e) => setDraftJurist(e.target.value)}
                         />
                       </div>
 
-                      <PillButton type="submit" variant="primary" size="md" disabled={savingDossier}>
-                        <Send className="w-4 h-4" />
-                        <span>{savingDossier ? "Enregistrement..." : "Enregistrer la décision"}</span>
+                      <CivicTextarea
+                        id="dossier-response"
+                        label="Avis juridique / Recommandation"
+                        rows={4}
+                        value={draftResponse}
+                        onChange={(e) => setDraftResponse(e.target.value)}
+                        placeholder="Rédigez la qualification juridique et les démarches recommandées..."
+                      />
+
+                      <PillButton
+                        type="submit"
+                        variant="primary"
+                        size="md"
+                        loading={savingDossier}
+                        loadingLabel="Enregistrement..."
+                      >
+                        <Send className="w-4 h-4" aria-hidden="true" />
+                        <span>Enregistrer la décision</span>
                       </PillButton>
                     </form>
                   ) : (
-                    <div className="p-3.5 rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/10 dark:border-white/10 text-xs space-y-1">
-                      <p className="font-semibold text-[#0A0D14] dark:text-white">
-                        Avis juridique (lecture seule)
-                      </p>
-                      <p className="text-[#525866] dark:text-white/70">
+                    <div className="p-3.5 rounded-xl bg-surface-subtle border border-line text-xs space-y-1">
+                      <p className="font-semibold text-ink">Avis juridique (lecture seule)</p>
+                      <p className="text-ink-muted">
                         Juriste assigné : {selectedEscalation.assigned_jurist || "Non assigné"}
                       </p>
-                      <p className="text-[#525866] dark:text-white/75">
-                        {selectedEscalation.jurist_response || "Aucune réponse rédigée pour le moment."}
+                      <p className="text-ink-muted">
+                        {selectedEscalation.jurist_response ||
+                          "Aucune réponse rédigée pour le moment."}
                       </p>
                     </div>
                   )}
@@ -642,63 +770,64 @@ export default function PartenairePage() {
 
       {/* ONGLET 2 : AUDIT & MÉTRIQUES */}
       {activeTab === "audit" && (
-        <div className="w-full space-y-4">
+        <div
+          id="panel-audit"
+          role="tabpanel"
+          aria-labelledby="tab-audit"
+          className="w-full space-y-4"
+        >
           {metricsError && (
-            <CivicCard elevated className="p-4 flex items-center justify-between gap-3 border-red-500/30">
+            <CivicCard
+              elevated
+              padding="sm"
+              className="flex flex-wrap items-center justify-between gap-3 border-red-500/30"
+            >
               <span className="text-xs text-red-700 dark:text-red-300">{metricsError}</span>
-              <PillButton type="button" variant="secondary" size="sm" onClick={() => void loadMetrics()}>
+              <PillButton
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => void loadMetrics()}
+              >
                 Réessayer
               </PillButton>
             </CivicCard>
           )}
 
           {loadingMetrics && !metrics ? (
-            <CivicCard elevated className="p-8 text-center">
-              <p className="text-xs text-[#525866] dark:text-white/70">
-                Calcul des indicateurs depuis la base PostgreSQL...
-              </p>
-            </CivicCard>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" aria-busy="true">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="h-28 rounded-2xl bg-card border border-line animate-pulse" />
+              ))}
+            </div>
           ) : metrics ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <CivicCard elevated className="p-5">
-                <p className="text-xs text-[#525866] dark:text-white/65">Total escalades</p>
-                <p className="font-editorial text-4xl text-[#0A0D14] dark:text-white mt-1">
-                  {metrics.total_escalations}
-                </p>
-                <p className="text-[11px] font-mono text-[#525866] dark:text-white/60 mt-1">
-                  En attente : {metrics.pending_escalations} • En cours : {metrics.in_review_escalations}
-                </p>
-              </CivicCard>
-
-              <CivicCard elevated className="p-5">
-                <p className="text-xs text-[#525866] dark:text-white/65">Dossiers résolus</p>
-                <p className="font-editorial text-4xl text-[#10B981] mt-1">
-                  {metrics.resolved_escalations}
-                </p>
-                <p className="text-[11px] font-mono text-[#525866] dark:text-white/60 mt-1">
-                  SLA moyen : {metrics.average_sla_hours.toFixed(1)} h
-                </p>
-              </CivicCard>
-
-              <CivicCard elevated className="p-5">
-                <p className="text-xs text-[#525866] dark:text-white/65">Vérification citations</p>
-                <p className="font-editorial text-4xl text-[#0066C5] dark:text-[#4EA3FF] mt-1">
-                  {metrics.zero_hallucination_rate.toFixed(1)}%
-                </p>
-                <p className="text-[11px] font-mono text-[#525866] dark:text-white/60 mt-1">
-                  Taux zones grises : {metrics.escalation_rate.toFixed(1)}%
-                </p>
-              </CivicCard>
-
-              <CivicCard elevated className="p-5">
-                <p className="text-xs text-[#525866] dark:text-white/65">Articles indexés</p>
-                <p className="font-editorial text-4xl text-[#0A0D14] dark:text-white mt-1">
-                  {metrics.total_indexed_articles ?? 0}
-                </p>
-                <p className="text-[11px] font-mono text-[#525866] dark:text-white/60 mt-1 truncate">
-                  {metrics.active_law_reference || "Aucune loi active"}
-                </p>
-              </CivicCard>
+              <StatCard
+                label="Total escalades"
+                value={metrics.total_escalations}
+                icon={<Inbox className="w-5 h-5" />}
+                subtitle={`En attente : ${metrics.pending_escalations} • En cours : ${metrics.in_review_escalations}`}
+              />
+              <StatCard
+                label="Dossiers résolus"
+                value={metrics.resolved_escalations}
+                tone="success"
+                icon={<CheckCircle2 className="w-5 h-5" />}
+                subtitle={`Délai moyen : ${metrics.average_sla_hours.toFixed(1)} h`}
+              />
+              <StatCard
+                label="Vérification citations"
+                value={`${metrics.zero_hallucination_rate.toFixed(1)}%`}
+                tone="accent"
+                icon={<ShieldCheck className="w-5 h-5" />}
+                subtitle={`Taux zones grises : ${metrics.escalation_rate.toFixed(1)}%`}
+              />
+              <StatCard
+                label="Articles indexés"
+                value={metrics.total_indexed_articles ?? 0}
+                icon={<BookOpen className="w-5 h-5" />}
+                subtitle={metrics.active_law_reference || "Aucune loi active"}
+              />
             </div>
           ) : null}
         </div>
@@ -706,34 +835,46 @@ export default function PartenairePage() {
 
       {/* ONGLET 3 : CORPUS & INGESTION (admin / super_admin uniquement) */}
       {activeTab === "corpus" && showCorpusTab && (
-        <CivicCard elevated className="w-full p-6 space-y-4">
+        <CivicCard
+          elevated
+          id="panel-corpus"
+          role="tabpanel"
+          aria-labelledby="tab-corpus"
+          className="w-full space-y-4"
+        >
           <div className="flex items-center gap-2.5">
-            <FileUp className="w-5 h-5 text-[#0066C5] dark:text-[#4EA3FF]" />
-            <h3 className="font-editorial text-2xl text-[#0A0D14] dark:text-white">
+            <FileUp className="w-5 h-5 text-accent-link shrink-0" aria-hidden="true" />
+            <h3 className="font-editorial text-2xl text-ink font-semibold">
               Ingestion &amp; Mise à jour du Corpus Législatif
             </h3>
           </div>
-          <p className="text-xs text-[#525866] dark:text-white/70">
+          <p className="text-xs text-ink-muted leading-relaxed">
             Importez le fichier JSON structuré du Code du numérique du Bénin pour mettre à jour
-            les articles et leurs embeddings vectoriels. Référence active :{" "}
-            <strong className="font-mono text-[#0A0D14] dark:text-white">
+            les articles et leur indexation sémantique. Référence active :{" "}
+            <strong className="font-mono text-ink">
               {metrics?.active_law_reference || "Non chargée"}
             </strong>{" "}
-            ({metrics?.total_indexed_articles ?? 0} articles).
+            (<span className="tabular-nums">{metrics?.total_indexed_articles ?? 0}</span> articles).
           </p>
 
           {corpusError && (
-            <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/25 text-xs text-red-700 dark:text-red-300">
+            <div
+              role="alert"
+              className="p-3 rounded-xl bg-red-500/10 border border-red-500/25 text-xs text-red-700 dark:text-red-300"
+            >
               {corpusError}
             </div>
           )}
 
           {corpusResult && (
-            <div className="p-4 rounded-xl bg-[#10B981]/10 border border-[#10B981]/25 text-xs text-[#0A0D14] dark:text-white space-y-1">
-              <p className="font-semibold text-[#10B981]">
+            <div
+              role="status"
+              className="p-4 rounded-xl bg-status-success-bg border border-emerald-500/25 text-xs text-ink space-y-1"
+            >
+              <p className="font-semibold text-status-success">
                 Corpus indexé avec succès : {corpusResult.code_name}
               </p>
-              <p className="font-mono">
+              <p className="font-mono tabular-nums">
                 Référence : {corpusResult.official_reference} • Total : {corpusResult.total_articles}{" "}
                 articles (créés : {corpusResult.created_articles}, mis à jour :{" "}
                 {corpusResult.updated_articles})
@@ -741,36 +882,71 @@ export default function PartenairePage() {
             </div>
           )}
 
-          <form onSubmit={handleCorpusUpload} className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+          <form
+            onSubmit={handleRequestCorpusUpload}
+            className="flex flex-col sm:flex-row items-start sm:items-center gap-3"
+          >
             <input
               type="file"
               accept=".json,application/json"
               aria-label="Fichier JSON du corpus"
               onChange={(e) => setCorpusFile(e.target.files?.[0] || null)}
-              className="text-xs text-[#0A0D14] dark:text-white file:mr-3 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-[#0066C5]/10 file:text-[#0066C5] dark:file:text-[#4EA3FF]"
+              className="text-xs text-ink file:mr-3 file:min-h-11 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-accent/10 file:text-accent-link file:cursor-pointer"
             />
             <PillButton
               type="submit"
               variant="primary"
               size="md"
-              disabled={!corpusFile || uploadingCorpus}
+              disabled={!corpusFile}
+              loading={uploadingCorpus}
+              loadingLabel="Indexation..."
             >
-              <FileUp className="w-4 h-4" />
-              <span>{uploadingCorpus ? "Indexation..." : "Importer et indexer le JSON"}</span>
+              <FileUp className="w-4 h-4" aria-hidden="true" />
+              <span>Importer et indexer le JSON</span>
             </PillButton>
           </form>
+
+          <ConfirmDialog
+            open={confirmCorpusOpen}
+            title="Importer et ré-indexer le corpus législatif ?"
+            description={
+              corpusFile
+                ? `Le fichier « ${corpusFile.name} » va mettre à jour les articles officiels en vigueur et leur recherche sémantique.`
+                : "Confirmez la mise à jour du corpus législatif."
+            }
+            confirmLabel="Lancer l'indexation"
+            cancelLabel="Annuler"
+            isSubmitting={uploadingCorpus}
+            onConfirm={() => void executeCorpusUpload()}
+            onCancel={() => {
+              if (!uploadingCorpus) setConfirmCorpusOpen(false);
+            }}
+          />
         </CivicCard>
       )}
 
       {/* ONGLET 4 : COMPTES & AUDIT (admin / super_admin) */}
-      {activeTab === "comptes" && showUsersTab && <AdminUsersTab currentUser={user} />}
+      {activeTab === "comptes" && showUsersTab && (
+        <div id="panel-comptes" role="tabpanel" aria-labelledby="tab-comptes" className="w-full">
+          <AdminUsersTab currentUser={user} />
+        </div>
+      )}
 
       {/* ONGLET 5 : SÉCURITÉ & PARAMÈTRES (super_admin uniquement) */}
-      {activeTab === "securite" && showSecurityTab && <AdminSecuritySettingsTab />}
+      {activeTab === "securite" && showSecurityTab && (
+        <div id="panel-securite" role="tabpanel" aria-labelledby="tab-securite" className="w-full">
+          <AdminSecuritySettingsTab />
+        </div>
+      )}
 
       {/* ONGLET 6 : MON COMPTE & SESSIONS (tous les rôles) */}
       {activeTab === "mon-compte" && (
-        <div className="w-full space-y-6">
+        <div
+          id="panel-mon-compte"
+          role="tabpanel"
+          aria-labelledby="tab-mon-compte"
+          className="w-full space-y-6"
+        >
           <SecurityProfileCard user={user} onUserUpdated={updateLocalUser} />
           <SessionsManager />
         </div>
