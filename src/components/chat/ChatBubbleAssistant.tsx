@@ -1,33 +1,95 @@
 "use client";
 
-import React, { useState } from "react";
-import { ThumbsUp, ThumbsDown, Copy, Check, Volume2, VolumeX, ArrowRight, Scale } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import {
+  ThumbsUp,
+  ThumbsDown,
+  Copy,
+  Check,
+  Volume2,
+  VolumeX,
+  ArrowRight,
+  Scale,
+  RotateCcw,
+  AlertCircle,
+} from "lucide-react";
 import Link from "next/link";
 import { LegalQuestionResponse } from "@/lib/types";
 import { submitFeedback } from "@/lib/api";
+import { formatBeninTime } from "@/lib/formatters";
 import VerdictBadge from "@/components/ui/VerdictBadge";
 import LawArticleBox from "@/components/ui/LawArticleBox";
+import PillButton from "@/components/ui/PillButton";
 
 export interface ChatBubbleAssistantProps {
   content: string;
   userQuestion?: string;
   legalResponse?: LegalQuestionResponse;
+  createdAt?: string;
+  isError?: boolean;
+  onRetry?: () => void;
   onSelectSuggestion?: (question: string) => void;
 }
 
 /**
- * ChatBubbleAssistant — Réponse textuelle épurée calquée sur America.gov avec les enrichissements juridiques LexBénin.
+ * ChatBubbleAssistant : réponse textuelle épurée conforme à DESIGN.md
+ * avec les enrichissements juridiques LexBénin et nettoyage propre au démontage.
  */
 export default function ChatBubbleAssistant({
   content,
   userQuestion,
   legalResponse,
+  createdAt,
+  isError = false,
+  onRetry,
   onSelectSuggestion,
 }: ChatBubbleAssistantProps) {
   const [copied, setCopied] = useState(false);
   const [feedback, setFeedback] = useState<"up" | "down" | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
+
+  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  const formattedTime = createdAt ? formatBeninTime(createdAt) : "";
+
+  if (isError) {
+    return (
+      <div
+        data-testid="chat-bubble-assistant"
+        role="alert"
+        className="w-full max-w-2xl mb-6 p-4 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 text-red-800 dark:text-red-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 lex-slide-up"
+      >
+        <div className="flex items-start gap-2.5 text-sm leading-relaxed">
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <span className="whitespace-pre-line">{content}</span>
+        </div>
+        {onRetry && (
+          <PillButton
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={onRetry}
+            className="shrink-0 self-start sm:self-center"
+          >
+            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Réessayer</span>
+          </PillButton>
+        )}
+      </div>
+    );
+  }
 
   const isLegalAnalysis = Boolean(
     legalResponse &&
@@ -43,7 +105,8 @@ export default function ChatBubbleAssistant({
     }
     setFeedback(type);
     setFeedbackMessage(type === "up" ? "Merci pour votre évaluation !" : "Signalement pris en compte.");
-    setTimeout(() => setFeedbackMessage(null), 3000);
+    if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+    feedbackTimerRef.current = setTimeout(() => setFeedbackMessage(null), 3000);
 
     if (legalResponse?.interaction_id) {
       try {
@@ -66,7 +129,8 @@ export default function ChatBubbleAssistant({
           : legalResponse?.explication_vulgarisee || content;
       await navigator.clipboard.writeText(textToCopy);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 2000);
     } catch {
       // Fallback
     }
@@ -123,7 +187,10 @@ export default function ChatBubbleAssistant({
   const secondaryExpandableArticles = citedArticles
     .slice(1)
     .map((art) => ({ art, source: findSourceForArticle(art) }))
-    .filter((entry): entry is { art: string; source: NonNullable<typeof entry.source> } => Boolean(entry.source?.content));
+    .filter(
+      (entry): entry is { art: string; source: NonNullable<typeof entry.source> } =>
+        Boolean(entry.source?.content)
+    );
 
   const unmatchedExtraArticles = citedArticles
     .slice(1)
@@ -132,7 +199,7 @@ export default function ChatBubbleAssistant({
   return (
     <div
       data-testid="chat-bubble-assistant"
-      className="w-full flex flex-col items-start mb-8 animate-in fade-in slide-in-from-bottom-2 duration-300"
+      className="w-full flex flex-col items-start mb-8 lex-slide-up"
     >
       {/* 1. Badge de qualification juridique uniquement pour une analyse juridique */}
       {isLegalAnalysis && legalResponse?.statut_legal && (
@@ -141,12 +208,12 @@ export default function ChatBubbleAssistant({
         </div>
       )}
 
-      {/* 2. Texte de vulgarisation ou réponse conversationnelle épurée façon America.gov */}
-      <div className="text-[#0A0D14] dark:text-white text-base sm:text-lg leading-relaxed max-w-2xl text-left">
+      {/* 2. Texte de vulgarisation ou réponse conversationnelle épurée */}
+      <div className="text-ink text-base sm:text-lg leading-relaxed max-w-2xl text-left whitespace-pre-line">
         {content}
       </div>
 
-      {/* 2.bis Suggestions cliquables pour démarrer après un accueil ou message hors-sujet */}
+      {/* 2.bis Suggestions cliquables après un accueil ou message hors-sujet */}
       {!isLegalAnalysis &&
         legalResponse?.suggestions &&
         legalResponse.suggestions.length > 0 && (
@@ -159,7 +226,7 @@ export default function ChatBubbleAssistant({
                 key={suggestion}
                 type="button"
                 onClick={() => onSelectSuggestion?.(suggestion)}
-                className="text-left text-xs sm:text-sm font-sans px-3.5 py-2 rounded-full bg-white dark:bg-[#14171D] hover:bg-black/5 dark:hover:bg-white/10 text-[#0A0D14] dark:text-white border border-[#E5E7EB] dark:border-white/10 shadow-2xs transition-all cursor-pointer"
+                className="text-left text-xs sm:text-sm font-sans min-h-11 px-4 py-2 rounded-full bg-card-elevated hover:bg-black/5 dark:hover:bg-white/10 text-ink border border-line shadow-xs transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
               >
                 « {suggestion} »
               </button>
@@ -194,13 +261,11 @@ export default function ChatBubbleAssistant({
           ))}
           {unmatchedExtraArticles.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              <span className="text-xs text-[#525866] dark:text-white/50">
-                Autres articles cités :
-              </span>
+              <span className="text-xs text-ink-muted">Autres articles cités :</span>
               {unmatchedExtraArticles.map((art) => (
                 <span
                   key={art}
-                  className="font-mono text-xs px-2.5 py-0.5 rounded-full bg-[#F7F7F5] dark:bg-[#14171D] border border-[#E5E7EB] dark:border-white/10 text-[#0F2942] dark:text-white/80"
+                  className="font-mono text-xs px-2.5 py-0.5 rounded-full bg-surface-subtle border border-line text-ink"
                 >
                   {art}
                 </span>
@@ -210,15 +275,13 @@ export default function ChatBubbleAssistant({
         </div>
       )}
 
-      {/* 3.bis Conseil pratique explicite (uniquement pour les analyses juridiques) */}
+      {/* 3.bis Conseil pratique explicite */}
       {isLegalAnalysis && legalResponse?.conseil_pratique && (
         <div
           data-testid="practical-advice"
-          className="w-full max-w-2xl mt-3 px-4 py-3 rounded-2xl bg-[#F7F7F5] dark:bg-[#14171D] border border-[#E5E7EB] dark:border-white/10 text-xs sm:text-sm text-[#0A0D14] dark:text-white/90 leading-relaxed text-left"
+          className="w-full max-w-2xl mt-3 px-4 py-3 rounded-2xl bg-surface-subtle border border-line text-xs sm:text-sm text-ink leading-relaxed text-left"
         >
-          <span className="font-semibold text-[#0F2942] dark:text-[#58A6FF] mr-1.5">
-            Conseil pratique :
-          </span>
+          <span className="font-semibold text-accent-link mr-1.5">Conseil pratique :</span>
           <span>{legalResponse.conseil_pratique}</span>
         </div>
       )}
@@ -227,8 +290,11 @@ export default function ChatBubbleAssistant({
       {isLegalAnalysis && legalResponse?.necessite_escalade && (
         <div className="w-full max-w-2xl mt-4 p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/40 text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs sm:text-sm">
           <div className="flex items-center gap-2">
-            <Scale className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
-            <span>Cette question relève d&apos;une zone d&apos;ambiguïté juridique nécessitant un avis d&apos;avocat.</span>
+            <Scale className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" aria-hidden="true" />
+            <span>
+              Cette question relève d&apos;une zone d&apos;ambiguïté juridique nécessitant un avis
+              d&apos;avocat.
+            </span>
           </div>
           <Link
             href={`/escalade?interaction_id=${encodeURIComponent(legalResponse?.interaction_id || "")}${
@@ -236,99 +302,107 @@ export default function ChatBubbleAssistant({
                 ? `&token=${encodeURIComponent(legalResponse.interaction_token)}`
                 : ""
             }&q=${encodeURIComponent(escalationQuery)}`}
-            className="inline-flex items-center gap-1.5 font-semibold text-[#0F2942] dark:text-amber-300 hover:underline shrink-0"
+            className="inline-flex items-center gap-1.5 min-h-11 font-semibold text-accent-link dark:text-amber-300 hover:underline shrink-0"
           >
             <span>Parler à un juriste</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
           </Link>
         </div>
       )}
 
-      {/* 5. Avertissement légal obligatoire (RG-JUR6 / RG-DESIGN7) */}
+      {/* 5. Avertissement légal obligatoire (RG-JUR6) */}
       {isLegalAnalysis && legalResponse?.avertissement_legal && (
         <p
           data-testid="legal-disclaimer"
-          className="mt-3 text-xs italic text-[#525866] dark:text-white/50 max-w-2xl text-left"
+          className="mt-3 text-xs text-ink-muted max-w-2xl text-left border-l-2 border-line pl-3"
         >
           {legalResponse.avertissement_legal}
         </p>
       )}
 
-      {/* 5. Barre d'actions sous la réponse */}
-      <div className="flex items-center gap-1.5 sm:gap-2 mt-4 select-none">
+      {/* 6. Barre d'actions sous la réponse (cibles >= 44x44px) */}
+      <div className="flex flex-wrap items-center gap-2 mt-4 select-none">
         {isLegalAnalysis && (
           <>
-            {/* Pouce haut */}
             <button
               type="button"
               onClick={() => handleFeedback("up")}
               title="Réponse utile"
               aria-label="Réponse utile"
-              className={`p-2 rounded-full border transition-all ${
+              aria-pressed={feedback === "up"}
+              className={`min-w-11 min-h-11 rounded-full border flex items-center justify-center transition-all cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus ${
                 feedback === "up"
                   ? "bg-[#0F2942] text-white dark:bg-[#0066C5] border-transparent"
-                  : "bg-white/80 dark:bg-white/5 text-[#525866] dark:text-white/70 border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/10"
+                  : "bg-card/80 text-ink-muted border-line hover:bg-black/5 dark:hover:bg-white/10 hover:text-ink"
               }`}
             >
-              <ThumbsUp className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <ThumbsUp className="w-4 h-4" aria-hidden="true" />
             </button>
 
-            {/* Pouce bas */}
             <button
               type="button"
               onClick={() => handleFeedback("down")}
               title="Réponse peu claire ou inexacte"
               aria-label="Réponse peu claire"
-              className={`p-2 rounded-full border transition-all ${
+              aria-pressed={feedback === "down"}
+              className={`min-w-11 min-h-11 rounded-full border flex items-center justify-center transition-all cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus ${
                 feedback === "down"
-                  ? "bg-red-600 text-white border-transparent"
-                  : "bg-white/80 dark:bg-white/5 text-[#525866] dark:text-white/70 border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/10"
+                  ? "bg-red-700 text-white border-transparent"
+                  : "bg-card/80 text-ink-muted border-line hover:bg-black/5 dark:hover:bg-white/10 hover:text-ink"
               }`}
             >
-              <ThumbsDown className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <ThumbsDown className="w-4 h-4" aria-hidden="true" />
             </button>
 
             {feedbackMessage && (
-              <span className="text-xs font-sans text-[#525866] dark:text-white/70 animate-in fade-in pl-1">
+              <span
+                role="status"
+                className="text-xs font-sans text-ink-muted lex-fade-in pl-1"
+              >
                 {feedbackMessage}
               </span>
             )}
           </>
         )}
 
-        {/* Copier */}
         <button
           type="button"
           onClick={handleCopy}
           title="Copier la réponse"
           aria-label="Copier la réponse"
-          className="p-2 rounded-full border bg-white/80 dark:bg-white/5 text-[#525866] dark:text-white/70 border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+          className="min-w-11 min-h-11 rounded-full border flex items-center justify-center bg-card/80 text-ink-muted border-line hover:bg-black/5 dark:hover:bg-white/10 hover:text-ink transition-colors cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
         >
           {copied ? (
-            <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600 dark:text-emerald-400" />
+            <Check className="w-4 h-4 text-status-success" aria-hidden="true" />
           ) : (
-            <Copy className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            <Copy className="w-4 h-4" aria-hidden="true" />
           )}
         </button>
 
-        {/* Écouter la réponse vocale */}
         <button
           type="button"
           onClick={toggleSpeech}
           title={isPlayingAudio ? "Arrêter la lecture" : "Écouter la réponse"}
           aria-label={isPlayingAudio ? "Arrêter la lecture" : "Écouter la réponse"}
-          className={`p-2 rounded-full border transition-all ${
+          aria-pressed={isPlayingAudio}
+          className={`min-w-11 min-h-11 rounded-full border flex items-center justify-center transition-all cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus ${
             isPlayingAudio
               ? "bg-[#0F2942] text-white dark:bg-[#0066C5] border-transparent animate-pulse"
-              : "bg-white/80 dark:bg-white/5 text-[#525866] dark:text-white/70 border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/10"
+              : "bg-card/80 text-ink-muted border-line hover:bg-black/5 dark:hover:bg-white/10 hover:text-ink"
           }`}
         >
           {isPlayingAudio ? (
-            <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            <VolumeX className="w-4 h-4" aria-hidden="true" />
           ) : (
-            <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            <Volume2 className="w-4 h-4" aria-hidden="true" />
           )}
         </button>
+
+        {formattedTime && (
+          <span className="text-[11px] font-mono tabular-nums text-ink-subtle ml-1">
+            {formattedTime}
+          </span>
+        )}
       </div>
     </div>
   );

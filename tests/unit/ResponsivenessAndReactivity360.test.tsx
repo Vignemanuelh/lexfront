@@ -176,26 +176,26 @@ describe("360° Responsiveness & Reactivity Suite", () => {
   });
 
   describe("3. Mobile Touch Targets & Interaction Feedback", () => {
-    it("provides accessible touch targets (>= 40px) and active scale animations", () => {
+    it("provides accessible touch targets (>= 44px) and active scale animations", () => {
       const handleSend = vi.fn();
       render(<ChatInputBar onSend={handleSend} isLoading={false} />);
 
       // Bouton capture d'écran
       const clipBtn = screen.getByLabelText("Joindre une capture d'écran");
-      expect(clipBtn).toHaveClass("min-w-[40px]");
-      expect(clipBtn).toHaveClass("min-h-[40px]");
+      expect(clipBtn).toHaveClass("min-w-11");
+      expect(clipBtn).toHaveClass("min-h-11");
       expect(clipBtn).toHaveClass("active:scale-95");
 
       // Bouton note vocale
       const micBtn = screen.getByLabelText("Enregistrer une note vocale");
-      expect(micBtn).toHaveClass("min-w-[40px]");
-      expect(micBtn).toHaveClass("min-h-[40px]");
+      expect(micBtn).toHaveClass("min-w-11");
+      expect(micBtn).toHaveClass("min-h-11");
       expect(micBtn).toHaveClass("active:scale-95");
 
       // Bouton envoi
       const sendBtn = screen.getByLabelText("Envoyer");
-      expect(sendBtn).toHaveClass("min-w-[40px]");
-      expect(sendBtn).toHaveClass("min-h-[40px]");
+      expect(sendBtn).toHaveClass("min-w-11");
+      expect(sendBtn).toHaveClass("min-h-11");
       expect(sendBtn).toHaveClass("active:scale-95");
     });
   });

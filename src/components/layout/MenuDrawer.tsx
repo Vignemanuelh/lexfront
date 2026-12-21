@@ -133,7 +133,7 @@ export default function MenuDrawer({ isOpen, onClose }: MenuDrawerProps) {
 
         {/* 2. Liens de navigation (scrollable si écran court < 620px) */}
         <nav
-          className="flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-center gap-2.5 sm:gap-3 py-2"
+          className="flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-start gap-2 sm:gap-2.5 py-2"
           aria-label="Navigation du menu"
         >
           <Link
