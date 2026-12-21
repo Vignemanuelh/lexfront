@@ -1,3 +1,62 @@
+---
+version: "2.0.0"
+name: "LexBénin Design System"
+colors:
+  primary: "#0F2942"
+  canvas-light: "#F7F7F5"
+  canvas-dark: "#0B0D12"
+  card-light: "#FFFFFF"
+  card-dark: "#0F1217"
+  card-elevated-light: "#F7F7F5"
+  card-elevated-dark: "#14171D"
+  surface-subtle-light: "#EFECE6"
+  surface-subtle-dark: "#1A202C"
+  text-main-light: "#0A0D14"
+  text-main-dark: "#FFFFFF"
+  text-muted-light: "#525866"
+  accent-primary-light: "#0F2942"
+  accent-primary-dark: "#0066C5"
+  accent-hover-light: "#001428"
+  accent-hover-dark: "#1A75D0"
+  accent-link-light: "#0052A3"
+  accent-link-dark: "#60A5FA"
+  accent-selection-dark: "#1B51FF"
+  benin-green: "#008751"
+  benin-gold: "#FCD116"
+  benin-red: "#E8112D"
+  verdict-allowed: "#10B981"
+  verdict-risk: "#F59E0B"
+  verdict-greyzone: "#6366F1"
+  verdict-prohibited: "#EF4444"
+typography:
+  sans:
+    fontFamily: "Plus Jakarta Sans"
+    fontSize: "16px"
+    fontWeight: "400"
+    lineHeight: "1.5"
+  editorial:
+    fontFamily: "Plus Jakarta Sans"
+    fontSize: "48px"
+    fontWeight: "700"
+    lineHeight: "1.08"
+    letterSpacing: "-0.03em"
+  mono:
+    fontFamily: "JetBrains Mono"
+    fontSize: "14px"
+    fontWeight: "400"
+    lineHeight: "1.6"
+spacing:
+  field-form: "48px"
+  field-filter: "40px"
+  field-mini: "32px"
+  touch-min: "44px"
+  dock-safe-bottom: "96px"
+rounded:
+  card: "24px"
+  field: "12px"
+  pill: "9999px"
+---
+
 # DESIGN.md — LexBénin Design System (Spécification Suprême)
 
 > **Produit** : LexBénin — Assistant Numérique Citoyen de Prévention et de Vulgarisation Juridique sur le Code du Numérique de la République du Bénin.  
@@ -19,7 +78,7 @@ L'interface de LexBénin répond par une **confiance sereine** :
 
 ## 2. Contrat des Couleurs (Tokens Officiels)
 
-Le système de couleurs repose sur une discipline stricte entre les modes clair et sombre, calibrée pour un contraste maximal (WCAG AAA) et le respect de l'ambiance nocturne feutrée d'America.gov.
+Le système de couleurs repose sur une discipline stricte entre les modes clair et sombre, calibrée pour un contraste maximal (WCAG AA/AAA) et le respect de l'ambiance nocturne feutrée d'America.gov.
 
 ### A. Toile & Surfaces Fondatrices
 
@@ -29,16 +88,16 @@ Le système de couleurs repose sur une discipline stricte entre les modes clair 
 | `--card-bg` | `#FFFFFF` | `#0F1217` | Surface des cartes de contenu, dossiers de réponse et formulaires. |
 | `--card-elevated` | `#F7F7F5` | `#14171D` | Cartes en retrait, encadrés de citations de loi et blocs métriques. |
 | `--surface-subtle`| `#EFECE6` | `#1A202C` | Badges neutres, séparateurs et fonds de survol discrets. |
-| `--border-subtle` | `#E5E7EB` | `rgba(255, 255, 255, 0.10)` | Délimitation fine (1px) garantissant la netteté des cartes. |
-| `--border-focus`  | `#0F2942` | `rgba(255, 255, 255, 0.30)` | Anneau de focus accessible et contour des champs actifs. |
+| `--border-subtle` | `#E5E7EB` | `rgba(255, 255, 255, 0.12)` | Délimitation fine (1px) garantissant la netteté des cartes. |
+| `--border-focus`  | `#0F2942` | `rgba(255, 255, 255, 0.35)` | Anneau de focus accessible et contour des champs actifs. |
 
 ### B. Typographie & Contrastes Textuels
 
 | Token | Mode Clair | Mode Sombre | Rôle & Usage |
 |---|---|---|---|
 | `--text-main` | `#0A0D14` | `#FFFFFF` | Titres monumentaux, textes de verdict et libellés majeurs. |
-| `--text-muted`| `#525866` | `rgba(255, 255, 255, 0.70)` | Sous-titres explicatifs, explications vulgarisées, légendes. |
-| `--text-subtle`| `#88909E` | `rgba(255, 255, 255, 0.40)` | Métadonnées de dates, mentions légales secondaires, placeholders. |
+| `--text-muted`| `#525866` | `rgba(255, 255, 255, 0.72)` | Sous-titres explicatifs, explications vulgarisées, légendes. |
+| `--text-subtle`| `#667085` | `rgba(255, 255, 255, 0.52)` | Métadonnées de dates, mentions légales secondaires, placeholders. |
 
 ### C. Accents Interactifs d'Action
 
@@ -46,6 +105,7 @@ Le système de couleurs repose sur une discipline stricte entre les modes clair 
 |---|---|---|---|
 | `--accent-primary` | `#0F2942` (Bleu Nuit Civique) | `#0066C5` (Bleu Électrique) | Boutons d'envoi principaux, validation et actions décisives. |
 | `--accent-hover`   | `#001428` | `#1A75D0` | État au survol des boutons primaires. |
+| `--accent-link`    | `#0052A3` | `#60A5FA` | Liens et micro-accents textuels (contraste >= 7:1). |
 | `--accent-selection` | `#0F2942` | `#1B51FF` | Couleur de sélection du texte au surlignage. |
 
 ### D. Micro-Accents Républicains (Drapeau du Bénin)
@@ -57,91 +117,72 @@ Le système de couleurs repose sur une discipline stricte entre les modes clair 
 
 ### E. Système Sémantique des Qualifications Juridiques (RG-JUR4)
 
-Chaque réponse ou analyse juridique porte un statut qualifié sans équivoque :
+Chaque réponse ou analyse juridique porte un statut qualifié sans équivoque (4 teintes distinctes) :
 
 | Statut Juridique | Fond Clair / Sombre | Bordure | Texte | Pastille Dot |
 |---|---|---|---|---|
 | **Autorisé** | `#ECFDF5` / `rgba(6, 95, 70, 0.25)` | `#A7F3D0` / `rgba(52, 211, 153, 0.3)` | `#065F46` / `#6EE7B7` | `#10B981` |
-| **À risque / Zone grise** | `#FFFBEB` / `rgba(146, 64, 14, 0.25)` | `#FDE68A` / `rgba(251, 191, 36, 0.3)` | `#92400E` / `#FCD34D` | `#F59E0B` |
-| **Interdit / Infraction** | `#FEF2F2` / `rgba(153, 27, 27, 0.25)` | `#FECACA` / `rgba(248, 113, 113, 0.3)` | `#991B1B` / `#FCA5A5` | `#EF4444` |
+| **À risque** | `#FFFBEB` / `rgba(146, 64, 14, 0.25)` | `#FDE68A` / `rgba(251, 191, 36, 0.3)` | `#92400E` / `#FCD34D` | `#F59E0B` |
+| **Zone grise** | `#EEF2FF` / `rgba(49, 46, 129, 0.25)` | `#C7D2FE` / `rgba(129, 140, 248, 0.3)` | `#3730A3` / `#A5B4FC` | `#6366F1` |
+| **Interdit** | `#FEF2F2` / `rgba(153, 27, 27, 0.25)` | `#FECACA` / `rgba(248, 113, 113, 0.3)` | `#991B1B` / `#FCA5A5` | `#EF4444` |
 
 ---
 
 ## 3. Typographie
 
-L'architecture typographique repose sur un dialogue strict entre trois polices :
+L'architecture typographique repose sur un dialogue épuré entre deux polices complémentaires chargées via `next/font/google` :
 
 ```
-Newsreader (Serif Monumental)  <--->  Plus Jakarta Sans (UI Moderne)  <--->  JetBrains Mono (Loi Exacte)
+Plus Jakarta Sans (Titres Display & UI Moderne)  <--->  JetBrains Mono (Loi Exacte)
 ```
 
-1. **`Newsreader` (`font-editorial`)** :
-   - Usage : Titre d'accueil (`Bonjour, Bénin.`), grand mot-symbole `LexBénin`, entêtes de pages secondaires (`PageHeader`), et questions fondamentales.
-   - Propriétés : Tracking serré (`-0.025em` à `-0.04em`), interlignage court (`1.05` à `1.15`), élégance éditoriale d'imprimerie nationale.
-2. **`Plus Jakarta Sans` (`font-sans`)** :
-   - Usage : Corps de texte de vulgarisation, champs de saisie, boutons, liens de navigation, menus et alertes.
-   - Propriétés : Hauteur d'x élevée, lisibilité parfaite sur smartphone à faible résolution, graisse 400 (normal) à 600 (semi-bold).
-3. **`JetBrains Mono` (`font-mono`)** :
-   - Usage : Références d'articles (`Article 550 — Loi n° 2017-20`), identifiants de transactions, hashes APDP, badges de registre.
-   - Propriétés : Rigueur technique, neutralité d'huissier, forensic clair.
+1. **`Plus Jakarta Sans` (`font-editorial` pour les titres & `font-sans` pour le corps)** :
+   - Usage Titres (`font-editorial`) : Titre d'accueil (`Bonjour, Bénin.`), grand mot-symbole `LexBénin`, entêtes de pages secondaires (`PageHeader`) et sections éditoriales. Graisses 600–700, tracking serré (`-0.025em` à `-0.04em`), interlignage court (`1.05` à `1.22`).
+   - Usage Corps & UI (`font-sans`) : Corps de texte de vulgarisation, champs de saisie, boutons, liens de navigation, menus et alertes.
+2. **`JetBrains Mono` (`font-mono`)** :
+   - Usage : Extraits et références d'articles (`Article 550 | Loi n° 2017-20`), codes de dossier, badges de registre et compteurs (`tabular-nums`).
 
 ---
 
-## 4. Règles Spatiales, Grille & Conteneurs
+## 4. Règles Spatiales, Grille, Champs & Z-Index
 
 ### Conteneur Principal Citoyen
-- Toute interface d'interaction citoyenne est centrée et contenue dans **`max-w-4xl` (ou `max-w-5xl`)** :
-  - `px-4 sm:px-6` pour la sécurité mobile.
-  - Largeur de lecture optimale (65 à 80 caractères par ligne).
-- Espacement vertical généreux : `py-10 sm:py-16` pour donner de la respiration et de la sérénité.
+- Toute interface d'interaction citoyenne est centrée et contenue dans **`max-w-4xl` (ou `max-w-5xl` / `max-w-6xl` pour le portail partenaire)** avec `px-4 sm:px-6`.
+- Hauteurs normalisées des champs : **48 px (`h-12`)** en formulaire, **40 px (`h-10`)** en filtre, **32 px (`h-8`)** en micro-select de pagination.
+- Cibles tactiles minimales : **`44×44 px` (`min-w-11 min-h-11`)**.
+
+### Échelle Z-Index & Top Layer
+- Header sticky : `z-30`
+- Dock flottant / Navigation mobile basse : `z-40`
+- Dropdowns téléportés de page : `z-60`
+- Tiroir & Modales bloquantes : **Top Layer natif `<dialog>.showModal()`** / `z-[100]`
+- Selects internes aux modales & Toasts : **Top Layer `popover="manual"`** / `z-[110]`
 
 ### Règle d'Or du Dock Flottant Inférieur (~55px)
-- La barre flottante de prompt/recherche inférieure (`StickyBottomSearch`) reste accessible au défilement dès que l'usager quitte le haut de la page.
-- **Pour éviter tout masquage de texte ou de liens**, tout pied de page (`Footer`) ou fond de page interactive **doit impérativement comporter un padding inférieur de `pb-24 sm:pb-28`**.
-- Cet espacement assure exactement **~55px à 65px de marge libre** entre le dernier élément cliquable et le dock flottant (calibré sur la mesure exacte d'America.gov).
+- Tout pied de page (`Footer`) ou fond de page interactive comporte **`pb-24 sm:pb-28`** (et `pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-28` pour la barre mobile partenaire).
 
 ---
 
 ## 5. Primitives d'Interface UI Obligatoires (`src/components/ui/`)
 
-Toute future page doit assembler ces primitives au lieu de recréer du balisage ad-hoc :
-
-### 1. `CivicCard`
-- **Rôle** : Encapsule les surfaces de contenu avec le respect infaillible du mode clair (`bg-white`) et sombre (`dark:bg-[#0F1217]`), contour 1px (`border-[#E5E7EB] dark:border-white/10`) et coins arrondis `rounded-3xl`.
-- **Variante `elevated`** : utilise `dark:bg-[#14171D]` pour les encadrés secondaires.
-
-### 2. `PillButton`
-- **Rôle** : Boutons d'action au format pilule (`rounded-full`).
-- **Variante `primary`** : Bleu Nuit `#0F2942` le jour, Bleu Électrique `#0066C5` la nuit, texte blanc, effet micro-scale au clic.
-- **Variante `secondary`** : Contour subtil sur fond semi-transparent.
-- **Variante `ghost`** : Texte épuré avec survol doux.
-
-### 3. `VerdictBadge`
-- **Rôle** : Affiche la qualification juridique selon la norme RG-JUR4 avec une pastille lumineuse colorée (dot) et un contraste garanti sans agresser l'œil.
-
-### 4. `LawArticleBox`
-- **Rôle** : Affiche un extrait officiel du Code du numérique en police `JetBrains Mono` sur fond teinté, avec le badge d'authenticité de la base officielle de la République du Bénin.
-
-### 5. `PageHeader` & `PageContainer`
-- **Rôle** : Structure le sommet de toute page secondaire (`/a-propos`, `/faq`, `/escalade`, `/chat`) avec le titre monumental en `font-editorial` et le sous-titre calibré.
+1. **`CivicCard`** : `variant="surface" | "elevated" | "inverted"`, `padding="none" | "sm" | "md"`, fusionné via `cn()` (`twMerge`).
+2. **`PillButton`** : `variant="primary" | "secondary" | "ghost" | "danger"`, largeur figée `inline-grid` en état `loading`.
+3. **`CivicInput` / `CivicTextarea` / `PasswordInput`** : hauteurs `48px` / `40px`, labels visibles, `preventAutofill` sur mots de passe sensibles.
+4. **`CivicSelect`** : select custom téléporté (`createPortal`), `flipUp` viewport-aware, recherche `NFD` dès `> 7` options, option « Autre » en dernier, bottom-sheet mobile.
+5. **`CivicNumberStepper`** : `.no-spinner` + boutons `−` / `+` bornés `[min, max]`.
+6. **`ConfirmDialog`** : `<dialog>` modal natif obligatoire avant toute action destructive ou critique.
+7. **`ToastProvider`** : pile de notifications flottantes `z-[110]` + conservation des alertes inline persistantes.
+8. **`PaginationBar` & `StatCard` & `LegalDisclaimerBanner`** : pagination complète, KPIs compacts `tabular-nums`, avertissement légal permanent (`RG-JUR6`).
+9. **`VerdictBadge` & `LawArticleBox` & `PageHeader` & `PageContainer`**.
 
 ---
 
 ## 6. Composants Signatures du Système
 
-1. **Header Minimaliste Républicain** :
-   - Mot-symbole `LexBénin` à gauche + vrai drapeau du Bénin `<BeninFlag />`.
-   - Bouton de bascule Thème Clair / Sombre (`ThemeToggle`).
-   - Bouton pilule `Menu` ouvrant le tiroir plein écran.
-2. **Menu Tiroir Plein Écran (`MenuDrawer`)** :
-   - Fond synchronisé sur le thème en cours (`bg-white` en clair, `bg-[#0B0D12]` en sombre).
-   - Liens monumentaux de navigation, sélecteur de langues et rappel d'assistance citoyenne.
-3. **Dock Flottant Inférieur Déterministe (`StickyBottomSearch`)** :
-   - Fond flouté `backdrop-blur-md` (`bg-white/95` ou `dark:bg-[#0B0D12]/95`).
-   - Apparition immédiate au défilement dès que le champ supérieur quitte l'écran (`window.scrollY > 180`).
-   - Saisie texte, bouton pièce jointe (capture d'écran OCR), bouton micro (note vocale) et flèche circulaire d'envoi.
-4. **Pied de Page Monumental (`Footer`)** :
-   - Liens éditoriaux clairs, lettrage géant `LexBénin`, et mentions tripartites avec le Barreau du Bénin et la conformité à la Loi N° 2017-20.
+1. **Header Minimaliste Républicain** (`z-30`) : `<LexBeninLogo />` + `<BeninFlag />`, `ThemeToggle`, accès partenaire/compte et bouton pilule `Menu`.
+2. **Menu Tiroir Top Layer (`MenuDrawer`)** : `<dialog>` modal natif, focus trap, scroll interne `overflow-y-auto`, synchro thème et état connecté.
+3. **Dock Flottant Inférieur (`StickyBottomSearch`) & Barre Chat (`ChatInputBar`)** : partagent le composant unique `<MultimodalPromptBar />`.
+4. **Pied de Page Monumental (`Footer`)** : liens vérifiés sans ancre morte, mot-symbole décoratif `<p aria-hidden="true">`.
 
 ---
 
@@ -149,10 +190,10 @@ Toute future page doit assembler ces primitives au lieu de recréer du balisage 
 
 | Règle | Intitulé | Prescription stricte |
 |---|---|---|
-| **RG-DESIGN1** | **Zéro carte blanche en mode sombre** | Interdiction formelle d'ajouter un conteneur `bg-white` sans spécifier `dark:bg-[#0F1217]` ou `dark:bg-[#14171D]`. Toujours privilégier `<CivicCard>`. |
-| **RG-DESIGN2** | **Typographie de caste** | Tout titre majeur doit porter la classe `font-editorial`. Tout texte d'article de loi doit porter `font-mono`. L'interface générale porte `font-sans`. |
-| **RG-DESIGN3** | **Enveloppe standardisée** | Toute nouvelle page citoyenne doit être logée dans `<PageContainer>` avec son `<PageHeader>`. |
-| **RG-DESIGN4** | **Usage obligatoire des primitives** | Pas de classes de boutons arbitraires : utiliser `<PillButton>` et `<VerdictBadge>`. |
-| **RG-DESIGN5** | **Respect de l'intervalle dock (~55px)** | Tout bas de page doit avoir `pb-24 sm:pb-28` pour ne jamais chevaucher la barre flottante. |
-| **RG-DESIGN6** | **Drapeau officiel unique** | Utiliser exclusivement le composant `<BeninFlag />`. Zéro emoji drapeau ou SVG externe. |
-| **RG-DESIGN7** | **Avertissement légal permanent** | Rappeler systématiquement que LexBénin est un outil citoyen et ne remplace pas un avocat. |
+| **RG-DESIGN1** | **Zéro carte blanche en mode sombre** | Toujours utiliser `<CivicCard>` (`surface`, `elevated` ou `inverted`). |
+| **RG-DESIGN2** | **Typographie de caste** | Titres en `font-editorial`, extraits et références de loi en `font-mono`, UI en `font-sans`, compteurs en `tabular-nums`. |
+| **RG-DESIGN3** | **Enveloppe standardisée** | Toute page citoyenne utilise `<PageContainer>` + `<PageHeader>`. |
+| **RG-DESIGN4** | **Usage obligatoire des primitives** | Utiliser `<PillButton>`, `<VerdictBadge>`, `<CivicSelect>`, `<CivicInput>`, `<ConfirmDialog>`. |
+| **RG-DESIGN5** | **Respect de l'intervalle dock (~55px)** | `pb-24 sm:pb-28` sur bas de pages / `Footer`. |
+| **RG-DESIGN6** | **Drapeau officiel unique** | Utiliser exclusivement `<BeninFlag />`. Zéro emoji drapeau ou SVG externe. |
+| **RG-DESIGN7** | **Avertissement légal permanent** | `<LegalDisclaimerBanner />` visible sur `/chat` et `/escalade`. |

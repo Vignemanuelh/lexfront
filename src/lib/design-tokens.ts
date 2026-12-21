@@ -9,42 +9,42 @@ export const DESIGN_TOKENS = {
     canvas: {
       light: "#F7F7F5",
       dark: "#0B0D12",
-      className: "bg-[#F7F7F5] dark:bg-[#0B0D12]",
+      className: "bg-canvas",
     },
     card: {
       light: "#FFFFFF",
       dark: "#0F1217",
-      className: "bg-white dark:bg-[#0F1217]",
+      className: "bg-card",
     },
     cardElevated: {
       light: "#F7F7F5",
       dark: "#14171D",
-      className: "bg-[#F7F7F5] dark:bg-[#14171D]",
+      className: "bg-card-elevated",
     },
     surfaceSubtle: {
       light: "#EFECE6",
       dark: "#1A202C",
-      className: "bg-[#EFECE6] dark:bg-[#1A202C]",
+      className: "bg-surface-subtle",
     },
     text: {
       primary: {
         light: "#0A0D14",
         dark: "#FFFFFF",
-        className: "text-[#0A0D14] dark:text-white",
+        className: "text-ink",
       },
       muted: {
         light: "#525866",
-        dark: "rgba(255, 255, 255, 0.70)",
-        className: "text-[#525866] dark:text-white/70",
+        dark: "rgba(255, 255, 255, 0.72)",
+        className: "text-ink-muted",
       },
       subtle: {
-        light: "#88909E",
-        dark: "rgba(255, 255, 255, 0.40)",
-        className: "text-[#88909E] dark:text-white/40",
+        light: "#667085",
+        dark: "rgba(255, 255, 255, 0.52)",
+        className: "text-ink-subtle",
       },
     },
     border: {
-      subtle: "border-[#E5E7EB] dark:border-white/10",
+      subtle: "border-line",
       medium: "border-black/15 dark:border-white/20",
     },
     accent: {
@@ -80,10 +80,10 @@ export const DESIGN_TOKENS = {
         label: "À risque",
       },
       "zone grise": {
-        bg: "bg-amber-50 dark:bg-amber-950/40",
-        border: "border-amber-300 dark:border-amber-700/50",
-        text: "text-amber-800 dark:text-amber-300",
-        dot: "#F59E0B",
+        bg: "bg-indigo-50 dark:bg-indigo-950/40",
+        border: "border-indigo-300 dark:border-indigo-700/50",
+        text: "text-indigo-800 dark:text-indigo-300",
+        dot: "#6366F1",
         label: "Zone grise",
       },
       interdit: {
@@ -104,6 +104,19 @@ export const DESIGN_TOKENS = {
     containerMaxWidth: "max-w-4xl",
     containerPadding: "px-4 sm:px-6",
     dockSafeBottomPadding: "pb-24 sm:pb-28",
+  },
+  fieldHeights: {
+    form: "h-12",
+    filter: "h-10",
+    mini: "h-8",
+  },
+  zIndex: {
+    header: "z-30",
+    dock: "z-40",
+    drawer: "z-50",
+    dropdown: "z-60",
+    modal: "z-[100]",
+    toast: "z-[110]",
   },
 } as const;
 
