@@ -10,11 +10,11 @@
 **Rôle** : Portail web citoyen public offrant un accès instantané et vulgarisé au Code du numérique béninois (chat interactif, FAQ thématique, formulaires de signalement et d'escalade juridique).
 
 **Stack officielle** :
-* **Runtime Node.js** : Node.js v24.21.0 (Active LTS recommandé) / v26.11.1
-* **Framework** : Next.js 16.4.0 (App Router)
-* **Bibliothèque UI** : React 19.3.0
+* **Runtime Node.js** : Node.js v22+ / v24 LTS
+* **Framework** : Next.js 15 (App Router)
+* **Bibliothèque UI** : React 19
 * **Langage** : TypeScript 5+ (mode strict obligatoire)
-* **Styling** : Tailwind CSS (mobile-first, responsive fluide)
+* **Styling** : Tailwind CSS v4 (mobile-first, responsive fluide)
 * **Icônes** : Lucide React
 * **Temps réel** : Streaming Server-Sent Events (SSE) pour l'affichage progressif des réponses RAG
 * **Tests** : Vitest + React Testing Library
@@ -90,7 +90,7 @@ L'agent NE DOIT JAMAIS déroger à ces principes :
 Consulter obligatoirement [`DESIGN.md`](./DESIGN.md) avant toute création de composant ou de page. Règles strictes :
 
 * **RG-DESIGN1 (Zéro carte blanche en mode sombre)** : Interdiction formelle d'ajouter un conteneur `bg-white` sans spécifier sa contrepartie sombre (`dark:bg-[#0F1217]` ou `dark:bg-[#14171D]`). Toujours privilégier le composant primitif `<CivicCard>`.
-* **RG-DESIGN2 (Typographie de caste)** : Tout titre majeur de section ou de page doit porter la classe `font-editorial` (`Newsreader`). Tout texte d'article de loi doit porter `font-mono` (`JetBrains Mono`). L'interface générale porte `font-sans` (`Plus Jakarta Sans`).
+* **RG-DESIGN2 (Typographie officielle)** : Les titres (`font-editorial`) et l'interface générale (`font-sans`) sont unifiés en `Plus Jakarta Sans`. Tout texte d'article de loi ou badge technique porte `font-mono` (`JetBrains Mono`).
 * **RG-DESIGN3 (Enveloppe standardisée)** : Toute nouvelle page citoyenne (`/chat`, `/faq`, `/a-propos`, `/escalade`, etc.) doit obligatoirement être encapsulée dans `<PageContainer>` avec son entête `<PageHeader>`.
 * **RG-DESIGN4 (Primitives UI obligatoires)** : Interdiction d'écrire des boutons ou badges ad-hoc sans passer par les primitives du dossier `src/components/ui/` (`<PillButton>`, `<VerdictBadge>`, `<CivicCard>`, `<LawArticleBox>`).
 * **RG-DESIGN5 (Respect de l'intervalle dock ~55px)** : Tout pied de page ou bas de page interactive doit avoir `pb-24 sm:pb-28` pour maintenir ~55px de respiration au-dessus de la barre flottante `StickyBottomSearch`.
