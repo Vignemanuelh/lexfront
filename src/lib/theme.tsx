@@ -16,11 +16,27 @@ const ThemeContext = createContext<ThemeContextType>({
   setTheme: () => {},
 });
 
+function resolveIsDark(mode: ThemeMode, matchesSystemDark: boolean): boolean {
+  return mode === "dark" || (mode === "system" && matchesSystemDark);
+}
+
+function applyThemeToDom(isDark: boolean): void {
+  const root = document.documentElement;
+  if (isDark) {
+    root.classList.add("dark");
+    root.style.colorScheme = "dark";
+  } else {
+    root.classList.remove("dark");
+    root.style.colorScheme = "light";
+  }
+}
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<ThemeMode>("system");
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
+  const [isHydrated, setIsHydrated] = useState(false);
 
-  // Initialisation à partir du localStorage et des préférences système
+  // 1. Lire la préférence persistée avant toute réécriture du DOM (évite tout flash Dark/Light)
   useEffect(() => {
     try {
       if (typeof window !== "undefined" && typeof window.localStorage?.getItem === "function") {
@@ -29,24 +45,25 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
           setThemeState(saved);
         }
       }
+      if (typeof document !== "undefined") {
+        setResolvedTheme(document.documentElement.classList.contains("dark") ? "dark" : "light");
+      }
     } catch {
       // Ignorer erreurs de stockage
+    } finally {
+      setIsHydrated(true);
     }
   }, []);
 
+  // 2. Synchroniser le DOM et écouter les changements système après hydratation
   useEffect(() => {
+    if (!isHydrated) return;
+
     const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
 
     const applyTheme = () => {
-      const isDark =
-        theme === "dark" || (theme === "system" && mediaQuery.matches);
-
-      const root = document.documentElement;
-      if (isDark) {
-        root.classList.add("dark");
-      } else {
-        root.classList.remove("dark");
-      }
+      const isDark = resolveIsDark(theme, mediaQuery.matches);
+      applyThemeToDom(isDark);
       setResolvedTheme(isDark ? "dark" : "light");
     };
 
@@ -60,22 +77,17 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
     mediaQuery.addEventListener("change", handleChange);
     return () => mediaQuery.removeEventListener("change", handleChange);
-  }, [theme]);
+  }, [theme, isHydrated]);
 
   const setTheme = (newTheme: ThemeMode) => {
     setThemeState(newTheme);
     try {
-      localStorage.setItem("lexbenin-theme", newTheme);
-      const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-      const isDark = newTheme === "dark" || (newTheme === "system" && mediaQuery.matches);
-      const root = document.documentElement;
-      if (isDark) {
-        root.classList.add("dark");
-        root.style.colorScheme = "dark";
-      } else {
-        root.classList.remove("dark");
-        root.style.colorScheme = "light";
+      if (typeof window !== "undefined" && typeof window.localStorage?.setItem === "function") {
+        window.localStorage.setItem("lexbenin-theme", newTheme);
       }
+      const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+      const isDark = resolveIsDark(newTheme, mediaQuery.matches);
+      applyThemeToDom(isDark);
       setResolvedTheme(isDark ? "dark" : "light");
     } catch {
       // Ignorer erreurs de stockage

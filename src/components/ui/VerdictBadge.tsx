@@ -1,5 +1,6 @@
 import React from "react";
 import { getVerdictConfig, LegalStatusType } from "@/lib/design-tokens";
+import { cn } from "@/lib/cn";
 
 export interface VerdictBadgeProps {
   status: LegalStatusType | string;
@@ -8,8 +9,7 @@ export interface VerdictBadgeProps {
 }
 
 /**
- * VerdictBadge — Badge officiel pour la qualification juridique du Code du numérique (RG-JUR4).
- * Affiche la pastille lumineuse et respecte strictement le contraste en mode clair et sombre.
+ * VerdictBadge : badge officiel pour la qualification juridique du Code du numérique (RG-JUR4).
  */
 export default function VerdictBadge({
   status,
@@ -31,12 +31,17 @@ export default function VerdictBadge({
   return (
     <span
       data-testid="verdict-badge"
-      className={`inline-flex items-center font-sans font-semibold rounded-full border shadow-xs select-none transition-colors ${
-        sizeClasses[size]
-      } ${config.bg} ${config.border} ${config.text} ${className}`}
+      className={cn(
+        "inline-flex items-center font-sans font-semibold rounded-full border shadow-xs select-none transition-colors",
+        sizeClasses[size],
+        config.bg,
+        config.border,
+        config.text,
+        className
+      )}
     >
       <span
-        className={`rounded-full shrink-0 ${dotSizes[size]}`}
+        className={cn("rounded-full shrink-0", dotSizes[size])}
         style={{ backgroundColor: config.dot }}
         aria-hidden="true"
       />
