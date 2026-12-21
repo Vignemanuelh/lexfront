@@ -257,3 +257,65 @@ export interface PartnerMetrics {
   total_indexed_articles?: number;
   active_law_reference?: string;
 }
+
+export interface CorpusArticlePreview {
+  article_number: string;
+  title?: string | null;
+  excerpt: string;
+  hierarchy_path: string;
+}
+
+export interface CorpusPreviewData {
+  source_format: "pdf" | "json";
+  detected_code_name: string;
+  detected_official_reference: string;
+  detected_promulgation_date?: string | null;
+  page_count: number;
+  used_ocr: boolean;
+  total_articles: number;
+  total_structures: number;
+  warnings: string[];
+  sample_articles: CorpusArticlePreview[];
+}
+
+export interface CorpusUploadOptions {
+  code_name?: string;
+  official_reference?: string;
+  promulgation_date?: string;
+  effective_date?: string;
+  notes?: string;
+  mode?: "new_version" | "amend_version";
+  target_law_version_id?: string;
+  replace_same_code?: boolean;
+  activate?: boolean;
+  compute_embeddings?: boolean;
+}
+
+export interface CorpusUploadResult {
+  status: string;
+  law_version_id?: string | null;
+  code_name: string;
+  official_reference: string;
+  total_articles: number;
+  created_articles: number;
+  updated_articles: number;
+  total_structures?: number;
+  created_structures?: number;
+  embeddings_status?: "queued" | "completed" | "skipped";
+  embeddings_queued?: boolean;
+  used_ocr?: boolean;
+  warnings?: string[];
+}
+
+export interface LawVersionSummary {
+  id: string;
+  code_name: string;
+  official_reference: string;
+  promulgation_date?: string | null;
+  effective_date?: string | null;
+  is_active: boolean;
+  notes?: string | null;
+  created_at: string;
+  articles_count: number;
+  embeddings_count: number;
+}
