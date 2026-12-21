@@ -106,13 +106,13 @@ describe("PartenairePage — RBAC 4 rôles et fonctionnalités temps réel", () 
     );
 
     expect(screen.getByTestId("partner-role-badge")).toHaveTextContent(/Juriste Partenaire/i);
-    expect(screen.getByRole("button", { name: /Dossiers & Escalades/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Audit & Métriques/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Mon Compte & Sessions/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Dossiers & Escalades/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Audit & Métriques/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Mon Compte & Sessions/i })).toBeInTheDocument();
 
-    expect(screen.queryByRole("button", { name: /Corpus & Ingestion/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Comptes & Audit/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Sécurité & Paramètres/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Corpus & Ingestion/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Comptes & Audit/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Sécurité & Paramètres/i })).not.toBeInTheDocument();
 
     await waitFor(() => {
       expect(screen.getAllByText("#BEN-2026-0842").length).toBeGreaterThanOrEqual(1);
@@ -130,8 +130,8 @@ describe("PartenairePage — RBAC 4 rôles et fonctionnalités temps réel", () 
     );
 
     expect(screen.getByTestId("auditor-readonly-banner")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Corpus & Ingestion/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Comptes & Audit/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Corpus & Ingestion/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Comptes & Audit/i })).not.toBeInTheDocument();
 
     await waitFor(() => {
       expect(screen.getAllByText("#BEN-2026-0842").length).toBeGreaterThanOrEqual(1);
@@ -148,11 +148,11 @@ describe("PartenairePage — RBAC 4 rôles et fonctionnalités temps réel", () 
       </AuthProvider>
     );
 
-    expect(screen.getByRole("button", { name: /Corpus & Ingestion/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Comptes & Audit/i })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Sécurité & Paramètres/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Corpus & Ingestion/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Comptes & Audit/i })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Sécurité & Paramètres/i })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /Audit & Métriques/i }));
+    fireEvent.click(screen.getByRole("tab", { name: /Audit & Métriques/i }));
 
     await waitFor(() => {
       expect(screen.getByText("148")).toBeInTheDocument();
@@ -161,7 +161,7 @@ describe("PartenairePage — RBAC 4 rôles et fonctionnalités temps réel", () 
     expect(screen.getByText("646")).toBeInTheDocument();
   });
 
-  it("affiche tous les onglets pour super_admin et exécute l'upload corpus réel", async () => {
+  it("affiche tous les onglets pour super_admin et exécute l'upload corpus réel après confirmation", async () => {
     uploadCorpusJsonMock.mockResolvedValue({
       status: "success",
       code_name: "Code du numérique",
@@ -177,8 +177,8 @@ describe("PartenairePage — RBAC 4 rôles et fonctionnalités temps réel", () 
       </AuthProvider>
     );
 
-    expect(screen.getByRole("button", { name: /Sécurité & Paramètres/i })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Corpus & Ingestion/i }));
+    expect(screen.getByRole("tab", { name: /Sécurité & Paramètres/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: /Corpus & Ingestion/i }));
 
     const fileInput = screen.getByLabelText(/Fichier JSON du corpus/i) as HTMLInputElement;
     const file = new File(['{"articles": []}'], "code_numerique.json", {
@@ -186,6 +186,9 @@ describe("PartenairePage — RBAC 4 rôles et fonctionnalités temps réel", () 
     });
     fireEvent.change(fileInput, { target: { files: [file] } });
     fireEvent.click(screen.getByRole("button", { name: /Importer et indexer le JSON/i }));
+
+    expect(await screen.findByText(/Importer et ré-indexer le corpus législatif \?/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Lancer l'indexation/i }));
 
     await waitFor(() => expect(uploadCorpusJsonMock).toHaveBeenCalledWith(file));
     expect(await screen.findByText(/Corpus indexé avec succès/i)).toBeInTheDocument();
