@@ -5,7 +5,6 @@ import {
   AlertCircle,
   BookOpen,
   CheckCircle2,
-  FileUp,
   Inbox,
   Lock,
   LogOut,
@@ -22,7 +21,6 @@ import {
   fetchPartnerMetrics,
   PartnerAuthError,
   updatePartnerEscalation,
-  uploadCorpusJson,
 } from "@/lib/api";
 import {
   canManageCorpus,
@@ -45,7 +43,6 @@ import {
   CivicInput,
   CivicSelect,
   CivicTextarea,
-  ConfirmDialog,
   PageContainer,
   PageHeader,
   PaginationBar,
@@ -57,6 +54,7 @@ import {
 import SecurityProfileCard from "@/components/auth/SecurityProfileCard";
 import SessionsManager from "@/components/auth/SessionsManager";
 import AdminUsersTab from "@/components/partner/AdminUsersTab";
+import AdminCorpusTab from "@/components/partner/AdminCorpusTab";
 import AdminSecuritySettingsTab from "@/components/partner/AdminSecuritySettingsTab";
 import PartnerMobileNav, { type PartnerNavTabItem } from "@/components/partner/PartnerMobileNav";
 
@@ -118,19 +116,6 @@ export default function PartenairePage() {
   const [metrics, setMetrics] = useState<PartnerMetrics | null>(null);
   const [loadingMetrics, setLoadingMetrics] = useState<boolean>(false);
   const [metricsError, setMetricsError] = useState<string | null>(null);
-
-  // Ingestion Corpus réelle
-  const [corpusFile, setCorpusFile] = useState<File | null>(null);
-  const [confirmCorpusOpen, setConfirmCorpusOpen] = useState<boolean>(false);
-  const [uploadingCorpus, setUploadingCorpus] = useState<boolean>(false);
-  const [corpusError, setCorpusError] = useState<string | null>(null);
-  const [corpusResult, setCorpusResult] = useState<{
-    code_name: string;
-    official_reference: string;
-    total_articles: number;
-    created_articles: number;
-    updated_articles: number;
-  } | null>(null);
 
   const loadEscalations = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -241,42 +226,6 @@ export default function PartenairePage() {
       notify(msg, "error");
     } finally {
       setSavingDossier(false);
-    }
-  };
-
-  const handleRequestCorpusUpload = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!corpusFile) return;
-    setCorpusError(null);
-    setConfirmCorpusOpen(true);
-  };
-
-  const executeCorpusUpload = async () => {
-    if (!corpusFile) return;
-    setUploadingCorpus(true);
-    setCorpusError(null);
-    setCorpusResult(null);
-    try {
-      const res = await uploadCorpusJson(corpusFile);
-      setCorpusResult({
-        code_name: res.code_name,
-        official_reference: res.official_reference,
-        total_articles: res.total_articles,
-        created_articles: res.created_articles,
-        updated_articles: res.updated_articles,
-      });
-      setCorpusFile(null);
-      setConfirmCorpusOpen(false);
-      notify(`Corpus indexé : ${res.total_articles} articles.`, "success");
-      await loadMetrics();
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : "Échec de l'indexation du corpus JSON.";
-      setCorpusError(msg);
-      setConfirmCorpusOpen(false);
-      notify(msg, "error");
-    } finally {
-      setUploadingCorpus(false);
     }
   };
 
@@ -835,94 +784,7 @@ export default function PartenairePage() {
 
       {/* ONGLET 3 : CORPUS & INGESTION (admin / super_admin uniquement) */}
       {activeTab === "corpus" && showCorpusTab && (
-        <CivicCard
-          elevated
-          id="panel-corpus"
-          role="tabpanel"
-          aria-labelledby="tab-corpus"
-          className="w-full space-y-4"
-        >
-          <div className="flex items-center gap-2.5">
-            <FileUp className="w-5 h-5 text-accent-link shrink-0" aria-hidden="true" />
-            <h3 className="font-editorial text-2xl text-ink font-semibold">
-              Ingestion &amp; Mise à jour du Corpus Législatif
-            </h3>
-          </div>
-          <p className="text-xs text-ink-muted leading-relaxed">
-            Importez le fichier JSON structuré du Code du numérique du Bénin pour mettre à jour
-            les articles et leur indexation sémantique. Référence active :{" "}
-            <strong className="font-mono text-ink">
-              {metrics?.active_law_reference || "Non chargée"}
-            </strong>{" "}
-            (<span className="tabular-nums">{metrics?.total_indexed_articles ?? 0}</span> articles).
-          </p>
-
-          {corpusError && (
-            <div
-              role="alert"
-              className="p-3 rounded-xl bg-red-500/10 border border-red-500/25 text-xs text-red-700 dark:text-red-300"
-            >
-              {corpusError}
-            </div>
-          )}
-
-          {corpusResult && (
-            <div
-              role="status"
-              className="p-4 rounded-xl bg-status-success-bg border border-emerald-500/25 text-xs text-ink space-y-1"
-            >
-              <p className="font-semibold text-status-success">
-                Corpus indexé avec succès : {corpusResult.code_name}
-              </p>
-              <p className="font-mono tabular-nums">
-                Référence : {corpusResult.official_reference} • Total : {corpusResult.total_articles}{" "}
-                articles (créés : {corpusResult.created_articles}, mis à jour :{" "}
-                {corpusResult.updated_articles})
-              </p>
-            </div>
-          )}
-
-          <form
-            onSubmit={handleRequestCorpusUpload}
-            className="flex flex-col sm:flex-row items-start sm:items-center gap-3"
-          >
-            <input
-              type="file"
-              accept=".json,application/json"
-              aria-label="Fichier JSON du corpus"
-              onChange={(e) => setCorpusFile(e.target.files?.[0] || null)}
-              className="text-xs text-ink file:mr-3 file:min-h-11 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-accent/10 file:text-accent-link file:cursor-pointer"
-            />
-            <PillButton
-              type="submit"
-              variant="primary"
-              size="md"
-              disabled={!corpusFile}
-              loading={uploadingCorpus}
-              loadingLabel="Indexation..."
-            >
-              <FileUp className="w-4 h-4" aria-hidden="true" />
-              <span>Importer et indexer le JSON</span>
-            </PillButton>
-          </form>
-
-          <ConfirmDialog
-            open={confirmCorpusOpen}
-            title="Importer et ré-indexer le corpus législatif ?"
-            description={
-              corpusFile
-                ? `Le fichier « ${corpusFile.name} » va mettre à jour les articles officiels en vigueur et leur recherche sémantique.`
-                : "Confirmez la mise à jour du corpus législatif."
-            }
-            confirmLabel="Lancer l'indexation"
-            cancelLabel="Annuler"
-            isSubmitting={uploadingCorpus}
-            onConfirm={() => void executeCorpusUpload()}
-            onCancel={() => {
-              if (!uploadingCorpus) setConfirmCorpusOpen(false);
-            }}
-          />
-        </CivicCard>
+        <AdminCorpusTab metrics={metrics} onCorpusUpdated={loadMetrics} />
       )}
 
       {/* ONGLET 4 : COMPTES & AUDIT (admin / super_admin) */}

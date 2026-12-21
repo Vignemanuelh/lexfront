@@ -1094,16 +1094,60 @@ export async function updateSecuritySettings(
   return (await res.json()) as SecuritySettingsData;
 }
 
-export async function uploadCorpusJson(file: File): Promise<{
-  status: string;
-  code_name: string;
-  official_reference: string;
-  total_articles: number;
-  created_articles: number;
-  updated_articles: number;
-}> {
+export async function previewCorpusFile(
+  file: File
+): Promise<import("./types").CorpusPreviewData> {
   const formData = new FormData();
   formData.append("file", file);
+  const res = await fetchWithTimeout(
+    `${API_BASE_URL}/legal/admin/corpus/preview`,
+    {
+      method: "POST",
+      headers: authMutationHeaders(),
+      body: formData,
+    },
+    120000
+  );
+  assertAuthorized(res);
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Impossible d'analyser ce document."));
+  }
+  return (await res.json()) as import("./types").CorpusPreviewData;
+}
+
+export async function uploadCorpusFile(
+  file: File,
+  options?: import("./types").CorpusUploadOptions
+): Promise<import("./types").CorpusUploadResult> {
+  const formData = new FormData();
+  formData.append("file", file);
+  if (options) {
+    if (options.code_name?.trim()) formData.append("code_name", options.code_name.trim());
+    if (options.official_reference?.trim()) {
+      formData.append("official_reference", options.official_reference.trim());
+    }
+    if (options.promulgation_date?.trim()) {
+      formData.append("promulgation_date", options.promulgation_date.trim());
+    }
+    if (options.effective_date?.trim()) {
+      formData.append("effective_date", options.effective_date.trim());
+    }
+    if (options.notes?.trim()) formData.append("notes", options.notes.trim());
+    if (options.mode) formData.append("mode", options.mode);
+    if (options.target_law_version_id) {
+      formData.append("target_law_version_id", options.target_law_version_id);
+    }
+    if (options.replace_same_code !== undefined) {
+      formData.append("replace_same_code", String(options.replace_same_code));
+    }
+    if (options.activate !== undefined) {
+      formData.append("activate", String(options.activate));
+    }
+    if (options.compute_embeddings !== undefined) {
+      formData.append("compute_embeddings", String(options.compute_embeddings));
+    }
+  }
+
   const res = await fetchWithTimeout(
     `${API_BASE_URL}/legal/admin/corpus/upload`,
     {
@@ -1111,18 +1155,71 @@ export async function uploadCorpusJson(file: File): Promise<{
       headers: authMutationHeaders(),
       body: formData,
     },
-    60000
+    120000
   );
   assertAuthorized(res);
   if (!res.ok) {
     throw new Error(await extractApiError(res, "Échec de l'ingestion du corpus."));
   }
+  return (await res.json()) as import("./types").CorpusUploadResult;
+}
+
+export async function uploadCorpusJson(
+  file: File
+): Promise<import("./types").CorpusUploadResult> {
+  return uploadCorpusFile(file);
+}
+
+export async function fetchCorpusVersions(): Promise<import("./types").LawVersionSummary[]> {
+  const res = await fetchWithTimeout(`${API_BASE_URL}/legal/admin/corpus/versions`, {
+    method: "GET",
+    headers: authMutationHeaders(),
+  });
+  assertAuthorized(res);
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Impossible de charger les versions de lois."));
+  }
+  return (await res.json()) as import("./types").LawVersionSummary[];
+}
+
+export async function toggleCorpusVersion(
+  versionId: string,
+  isActive: boolean
+): Promise<import("./types").LawVersionSummary> {
+  const res = await fetchWithTimeout(
+    `${API_BASE_URL}/legal/admin/corpus/versions/${encodeURIComponent(versionId)}`,
+    {
+      method: "PATCH",
+      headers: authMutationHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ is_active: isActive }),
+    }
+  );
+  assertAuthorized(res);
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Impossible de mettre à jour cette version."));
+  }
+  return (await res.json()) as import("./types").LawVersionSummary;
+}
+
+export async function reindexCorpusVersion(versionId: string): Promise<{
+  status: string;
+  law_version_id: string;
+  embeddings_queued: boolean;
+}> {
+  const res = await fetchWithTimeout(
+    `${API_BASE_URL}/legal/admin/corpus/versions/${encodeURIComponent(versionId)}/reindex`,
+    {
+      method: "POST",
+      headers: authMutationHeaders(),
+    }
+  );
+  assertAuthorized(res);
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Impossible de relancer l'indexation vectorielle."));
+  }
   return (await res.json()) as {
     status: string;
-    code_name: string;
-    official_reference: string;
-    total_articles: number;
-    created_articles: number;
-    updated_articles: number;
+    law_version_id: string;
+    embeddings_queued: boolean;
   };
 }
