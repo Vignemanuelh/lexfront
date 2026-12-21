@@ -67,6 +67,12 @@ export interface InvitationVerifyData {
   password_min_length: number;
 }
 
+export interface PasswordResetVerifyData {
+  valid: boolean;
+  expires_at: string;
+  password_min_length: number;
+}
+
 export interface AdminUserItem extends UserProfile {
   failed_login_attempts: number;
   locked_until?: string | null;

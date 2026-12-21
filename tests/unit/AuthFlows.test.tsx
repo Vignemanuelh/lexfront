@@ -23,6 +23,7 @@ const fetchCurrentAuthMock = vi.fn();
 const verifyInvitationTokenMock = vi.fn();
 const acceptInvitationMock = vi.fn();
 const requestPasswordResetMock = vi.fn();
+const verifyPasswordResetTokenMock = vi.fn();
 const confirmPasswordResetMock = vi.fn();
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -37,6 +38,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     verifyInvitationToken: (...args: unknown[]) => verifyInvitationTokenMock(...args),
     acceptInvitation: (...args: unknown[]) => acceptInvitationMock(...args),
     requestPasswordReset: (...args: unknown[]) => requestPasswordResetMock(...args),
+    verifyPasswordResetToken: (...args: unknown[]) => verifyPasswordResetTokenMock(...args),
     confirmPasswordReset: (...args: unknown[]) => confirmPasswordResetMock(...args),
   };
 });
@@ -53,6 +55,7 @@ describe("Flux d'authentification complet (/login, /invitation, /reset-password)
     verifyInvitationTokenMock.mockReset();
     acceptInvitationMock.mockReset();
     requestPasswordResetMock.mockReset();
+    verifyPasswordResetTokenMock.mockReset();
     confirmPasswordResetMock.mockReset();
     fetchCurrentAuthMock.mockResolvedValue(null);
   });
@@ -101,12 +104,12 @@ describe("Flux d'authentification complet (/login, /invitation, /reset-password)
 
     const idInput = await screen.findByLabelText(/E-mail professionnel ou nom d'utilisateur/i);
     fireEvent.change(idInput, { target: { value: "admin.benin" } });
-    fireEvent.change(screen.getByLabelText(/^Mot de passe$/i), {
+    fireEvent.change(screen.getByLabelText(/^Mot de passe(\s*\*)?$/i), {
       target: { value: "StrongPass1234" },
     });
     fireEvent.click(screen.getByRole("button", { name: /Continuer/i }));
 
-    expect(await screen.findByText(/Première connexion — Enrôlement 2FA requis/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Première connexion : enrôlement 2FA requis/i)).toBeInTheDocument();
     expect(screen.getByText("654321")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Remplir/i }));
@@ -160,7 +163,7 @@ describe("Flux d'authentification complet (/login, /invitation, /reset-password)
     fireEvent.change(await screen.findByLabelText(/E-mail professionnel/i), {
       target: { value: "juriste" },
     });
-    fireEvent.change(screen.getByLabelText(/^Mot de passe$/i), {
+    fireEvent.change(screen.getByLabelText(/^Mot de passe(\s*\*)?$/i), {
       target: { value: "StrongPass1234" },
     });
     fireEvent.click(screen.getByRole("button", { name: /Continuer/i }));
@@ -169,6 +172,7 @@ describe("Flux d'authentification complet (/login, /invitation, /reset-password)
 
     fireEvent.click(screen.getByRole("button", { name: /Renvoyer un code par e-mail/i }));
     await waitFor(() => expect(resend2faOtpMock).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole("button", { name: /Renvoyer dans 01:00|Renvoyer dans 00:5/i })).toBeDisabled();
 
     fireEvent.change(screen.getByLabelText(/Code à 6 chiffres ou code de secours/i), {
       target: { value: "998877" },
@@ -245,11 +249,17 @@ describe("Flux d'authentification complet (/login, /invitation, /reset-password)
     unmount();
 
     currentSearchParams = new URLSearchParams("token=rst-999");
+    verifyPasswordResetTokenMock.mockResolvedValue({
+      valid: true,
+      expires_at: "2026-11-30T12:00:00Z",
+      password_min_length: 12,
+    });
     confirmPasswordResetMock.mockResolvedValue({
       message: "Mot de passe réinitialisé avec succès.",
     });
 
     render(<ResetPasswordPage />);
+    expect(await screen.findByText(/Lien vérifié/i)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/Adresse e-mail de votre compte/i), {
       target: { value: "juriste@lexbenin.bj" },
     });
@@ -262,5 +272,20 @@ describe("Flux d'authentification complet (/login, /invitation, /reset-password)
     fireEvent.click(screen.getByRole("button", { name: /Réinitialiser le mot de passe/i }));
 
     expect(await screen.findByText(/Mot de passe réinitialisé avec succès/i)).toBeInTheDocument();
+  });
+
+  it("bloque immédiatement le formulaire /reset-password si le jeton est expiré ou invalide (MC-18)", async () => {
+    currentSearchParams = new URLSearchParams("token=expired-tok-000000");
+    verifyPasswordResetTokenMock.mockRejectedValue(
+      new Error("Lien de réinitialisation invalide ou expiré.")
+    );
+
+    render(<ResetPasswordPage />);
+    expect(await screen.findByText(/Lien invalide ou expiré/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Nouveau mot de passe/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Demander un nouveau lien/i })).toHaveAttribute(
+      "href",
+      "/reset-password"
+    );
   });
 });

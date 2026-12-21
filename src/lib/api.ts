@@ -14,12 +14,14 @@ import {
   MultimodalQuestionResponse,
   PartnerEscalationItem,
   PartnerMetrics,
+  PasswordResetVerifyData,
   SecuritySettingsData,
   TwoFactorEnrollConfirmResponse,
   UserProfile,
   UserRole,
   UserSessionItem,
 } from "./types";
+import { getWhatsAppUrl } from "./constants";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
 
@@ -82,7 +84,7 @@ const MOCK_LEGAL_DATABASE: Record<string, Partial<LegalQuestionResponse>> = {
     statut_legal: "interdit",
     articles_cites: ["Article 567 du Code du numérique"],
     explication_vulgarisee:
-      "Conformément à la législation béninoise sur le numérique, diffuser ou transmettre la photo d'un tiers sans son accord écrit préalable — même au sein d'un groupe WhatsApp ou d'une communauté privée — constitue une atteinte à l'intimité de la vie privée passible de sanctions correctionnelles.",
+      "Conformément à la législation béninoise sur le numérique, diffuser ou transmettre la photo d'un tiers sans son accord écrit préalable (même au sein d'un groupe WhatsApp ou d'une communauté privée) constitue une atteinte à l'intimité de la vie privée passible de sanctions correctionnelles.",
     conseil_pratique:
       "Demandez toujours l'accord écrit exprès de la personne avant tout partage ou publication de sa photo.",
     avertissement_legal:
@@ -291,9 +293,9 @@ const DEFAULT_FAQ: FAQItem[] = [
   {
     question: "Comment fonctionne l'IA de LexBénin pour répondre aux questions ?",
     reponse:
-      "LexBénin repose sur une architecture RAG (Retrieval-Augmented Generation) hybride. À chaque question, le moteur recherche simultanément dans les 646 articles du Code du numérique béninois en combinant recherche lexicale par mots-clés (BM25) et recherche sémantique vectorielle (pgvector). Le modèle d'IA Gemini synthétise ensuite une réponse claire strictement adossée aux textes légaux retrouvés.",
+      "LexBénin recherche simultanément dans les 646 articles du Code du numérique béninois par mots-clés et par sens juridique. L'assistant synthétise ensuite une réponse claire strictement appuyée sur les textes de loi retrouvés.",
     resume:
-      "LexBénin combine recherche par mots-clés (BM25) et sémantique (pgvector) sur les 646 articles du Code officiel avec synthèse vulgarisée par IA.",
+      "Recherche juridique par mots-clés et par sens sur les 646 articles officiels du Code du numérique.",
     categorie: "Fonctionnement de l'IA",
     statut_legal: "autorisé",
     actionLabel: "Tester le moteur de recherche",
@@ -302,18 +304,18 @@ const DEFAULT_FAQ: FAQItem[] = [
   {
     question: "Comment garantissez-vous l'absence d'hallucinations d'articles de loi ?",
     reponse:
-      "Conformément à notre règle non-négociable RG-JUR2, chaque réponse est filtrée par un garde-fou déterministe (CitationGuardrail). Si l'assistant mentionne un article qui ne figure pas dans les extraits officiels récupérés dans notre base de données certifiée, la réponse est immédiatement rejetée ou qualifiée en zone grise. Aucun article imaginaire ne peut être délivré à l'usager.",
+      "Chaque réponse passe par une vérification automatique stricte : tout article cité doit obligatoirement figurer dans les extraits officiels récupérés dans la base certifiée. Dans le cas contraire, la réponse est bloquée ou signalée en zone grise afin d'éviter toute référence inventée.",
     resume:
-      "Grâce au CitationGuardrail déterministe, tout article cité doit être présent dans les extraits officiels récupérés, éliminant tout risque d'hallucination.",
+      "Vérification automatique garantissant que chaque article cité existe réellement dans les extraits officiels du Code.",
     categorie: "Fonctionnement de l'IA",
     statut_legal: "autorisé",
   },
   {
     question: "Comment mes données personnelles et ma vie privée sont-elles protégées (APDP) ?",
     reponse:
-      "LexBénin applique les normes les plus strictes de l'Autorité de Protection des Données Personnelles (APDP) du Bénin. Vos identifiants et numéros de téléphone sont pseudonymisés par empreinte cryptographique HMAC-SHA256 (user_hash). Aucune donnée nominative n'est stockée en clair, aucune donnée n'est commercialisée, et vos échanges ne servent pas à entraîner des modèles d'IA publics.",
+      "LexBénin applique les normes de l'Autorité de Protection des Données Personnelles (APDP) du Bénin. Vos identifiants et numéros de téléphone sont pseudonymisés de manière cryptographique : aucune donnée nominative n'est stockée en clair, aucune information n'est revendue, et vos échanges ne servent pas à entraîner de modèles publics.",
     resume:
-      "Conformité APDP stricte : pseudonymisation irréversible HMAC-SHA256, zéro revente de données et zéro entraînement public sur vos messages.",
+      "Conformité APDP stricte : pseudonymisation cryptographique, zéro revente de données et zéro entraînement public sur vos messages.",
     categorie: "Confidentialité & APDP",
     statut_legal: "autorisé",
     actionLabel: "Consulter la charte de confidentialité",
@@ -322,7 +324,7 @@ const DEFAULT_FAQ: FAQItem[] = [
   {
     question: "Qu'advient-il des notes vocales et des captures d'écran transmises ?",
     reponse:
-      "En application de la règle RG-JUR7, toutes les notes vocales et images envoyées pour analyse font l'objet d'un cycle de vie temporaire éphémère. Dès que la transcription vocale (ASR) ou l'analyse d'image (OCR / détection de risques) est achevée, les fichiers multimédias sont immédiatement et définitivement détruits des serveurs.",
+      "Toutes les notes vocales et captures envoyées pour analyse sont traitées de façon éphémère. Dès que la transcription vocale ou l'analyse d'image est achevée, les fichiers multimédias sont immédiatement et définitivement supprimés des serveurs.",
     resume:
       "Suppression immédiate après analyse : vos notes vocales et captures d'écran sont détruites dès la transcription terminée.",
     categorie: "Confidentialité & APDP",
@@ -336,8 +338,8 @@ const DEFAULT_FAQ: FAQItem[] = [
       "Ajoutez simplement le numéro officiel de LexBénin sur WhatsApp pour poser vos questions par écrit, par note vocale ou par photo 24h/24.",
     categorie: "Formats & WhatsApp",
     statut_legal: "autorisé",
-    actionLabel: "Ouvrir l'assistant sur WhatsApp",
-    actionHref: "https://wa.me/22900000000",
+    actionLabel: getWhatsAppUrl("Bonjour LexBénin") ? "Ouvrir l'assistant sur WhatsApp" : "Essayer l'assistant en ligne",
+    actionHref: getWhatsAppUrl("Bonjour LexBénin") ?? "/chat",
   },
   {
     question: "Que faire si ma situation est ambiguë ou si je fais face à un litige ?",
@@ -392,11 +394,16 @@ export async function createEscalation(data: EscalationRequest): Promise<Escalat
     });
 
     if (res.ok) {
-      const resp = (await res.json()) as { status: string; escalation_id: string; message: string };
+      const resp = (await res.json()) as {
+        status: string;
+        escalation_id: string;
+        reference_number?: string;
+        message: string;
+      };
       return {
         status: resp.status,
         escalation_id: resp.escalation_id,
-        reference_number: refCode,
+        reference_number: resp.reference_number || refCode,
         message: resp.message || "Votre demande a été transmise à notre juriste référent.",
       };
     }
@@ -823,6 +830,17 @@ export async function requestPasswordReset(
     throw new Error(await extractApiError(res, "Erreur lors de la demande de réinitialisation."));
   }
   return (await res.json()) as { message: string; dev_reset_url?: string | null };
+}
+
+export async function verifyPasswordResetToken(token: string): Promise<PasswordResetVerifyData> {
+  const res = await fetchWithTimeout(
+    `${API_BASE_URL}/auth/password-reset/verify?token=${encodeURIComponent(token)}`,
+    { method: "GET" }
+  );
+  if (!res.ok) {
+    throw new Error(await extractApiError(res, "Lien de réinitialisation invalide ou expiré."));
+  }
+  return (await res.json()) as PasswordResetVerifyData;
 }
 
 export async function confirmPasswordReset(payload: {

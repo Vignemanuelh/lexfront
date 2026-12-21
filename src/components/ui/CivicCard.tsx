@@ -23,7 +23,7 @@ const PADDING_CLASSES: Record<NonNullable<CivicCardProps["padding"]>, string> = 
 
 /**
  * CivicCard : primitif de carte officielle LexBénin.
- * Utilise twMerge via cn() pour empêcher tout conflit bg-white / texte inversé entre modes clair et sombre.
+ * Utilise twMerge via cn() pour empêcher tout conflit de fond / texte inversé entre modes clair et sombre.
  */
 export default function CivicCard({
   children,

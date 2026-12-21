@@ -55,7 +55,7 @@ export default function PaginationBar({
     >
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-xs font-mono tabular-nums text-ink-muted">
-          {start}–{end} sur {totalItems}
+          {start}-{end} sur {totalItems}
         </span>
         {onPageSizeChange && (
           <div className="flex items-center gap-2">

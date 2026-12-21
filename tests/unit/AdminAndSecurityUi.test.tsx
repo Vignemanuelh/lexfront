@@ -113,9 +113,14 @@ describe("Gestion des sessions, profil, administration des comptes et politique 
     expect(screen.getByTestId("session-row-sess-mobile")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /^Révoquer$/i }));
+    expect(await screen.findByText(/Révoquer cette session \?/i)).toBeInTheDocument();
+    const confirmRevokeBtns = screen.getAllByRole("button", { name: /^Révoquer$/i });
+    fireEvent.click(confirmRevokeBtns[confirmRevokeBtns.length - 1]);
     await waitFor(() => expect(revokeMySessionMock).toHaveBeenCalledWith("sess-mobile"));
 
     fireEvent.click(screen.getByRole("button", { name: /Déconnecter les autres appareils/i }));
+    expect(await screen.findByText(/Déconnecter tous les autres appareils \?/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Tout déconnecter/i }));
     await waitFor(() => expect(logoutAllOtherSessionsMock).toHaveBeenCalledWith(true));
   });
 
@@ -138,6 +143,8 @@ describe("Gestion des sessions, profil, administration des comptes et politique 
       target: { value: "Pass1234!" },
     });
     fireEvent.click(screen.getByRole("button", { name: /Régénérer 8 codes/i }));
+    expect(await screen.findByText(/Régénérer les 8 codes de secours 2FA \?/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Oui, régénérer/i }));
 
     expect(await screen.findByText("XXXX-1111")).toBeInTheDocument();
   });

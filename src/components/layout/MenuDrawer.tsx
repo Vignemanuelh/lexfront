@@ -70,7 +70,7 @@ export default function MenuDrawer({ isOpen, onClose }: MenuDrawerProps) {
       }}
       className="fixed inset-0 m-0 ml-auto p-3 sm:p-6 bg-transparent max-w-none max-h-none w-full h-dvh flex justify-end items-center sm:items-stretch backdrop:bg-black/45 dark:backdrop:bg-black/65 backdrop:backdrop-blur-md"
     >
-      <div className="relative w-full max-w-[340px] sm:max-w-[360px] bg-white dark:bg-[#0B0D12] text-ink rounded-[32px] sm:rounded-[38px] border border-line shadow-2xl p-5 sm:p-6 flex flex-col gap-4 my-auto max-h-[min(94dvh,760px)] overflow-hidden lex-drawer-in select-none">
+      <div className="relative w-full max-w-[340px] sm:max-w-[360px] bg-white dark:bg-[#0B0D12] text-ink rounded-[32px] sm:rounded-[38px] border border-line shadow-2xl p-5 sm:p-6 flex flex-col gap-4 my-auto max-h-[min(94dvh,760px)] overflow-clip lex-drawer-in select-none">
         {/* 1. En-tête : sélecteur de thème (cibles 44px) et fermeture */}
         <div className="flex items-center justify-between gap-2 w-full shrink-0">
           <div className="inline-flex items-center gap-0.5 bg-surface-subtle rounded-full p-1 border border-line text-ink-muted">

@@ -33,7 +33,7 @@ export default function Header() {
               className="flex items-center gap-2 group shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus rounded-lg"
             >
               <LexBeninLogo size="md" />
-              <BeninFlag className="h-3.5 w-5 hidden xs:inline-block sm:inline-block" />
+              <BeninFlag className="h-3.5 w-5 hidden sm:inline-block" />
             </Link>
             <span className="text-xs text-ink-muted font-normal hidden lg:inline pl-1 truncate">
               Guide citoyen du Code du numérique
