@@ -16,7 +16,7 @@ function formatAudioTime(seconds: number): string {
 }
 
 /**
- * VoiceNotePlayer — Lecteur audio sobre conforme à DESIGN.md permettant à l'usager
+ * VoiceNotePlayer : lecteur audio sobre conforme à DESIGN.md permettant à l'usager
  * de réécouter sa propre note vocale dans sa bulle de chat.
  */
 export default function VoiceNotePlayer({
@@ -68,7 +68,7 @@ export default function VoiceNotePlayer({
   return (
     <div
       data-testid="voice-note-player"
-      className="flex items-center gap-2.5 px-2.5 py-2 rounded-2xl bg-black/5 dark:bg-white/10 border border-black/10 dark:border-white/15 min-w-[210px] sm:min-w-[250px]"
+      className="flex items-center gap-2.5 px-2.5 py-2 rounded-2xl bg-black/5 dark:bg-white/10 border border-line min-w-[210px] sm:min-w-[250px]"
     >
       <audio
         ref={audioRef}
@@ -100,22 +100,22 @@ export default function VoiceNotePlayer({
         onClick={togglePlay}
         aria-label={isPlaying ? "Mettre en pause la note vocale" : "Lire la note vocale"}
         title={isPlaying ? "Mettre en pause" : "Écouter votre note vocale"}
-        className="w-9 h-9 rounded-full bg-[#0F2942] hover:bg-[#001428] dark:bg-[#0066C5] dark:hover:bg-[#1A75D0] text-white flex items-center justify-center shrink-0 transition-transform active:scale-95"
+        className="min-w-11 min-h-11 w-11 h-11 rounded-full bg-[#0F2942] hover:bg-[#001428] dark:bg-[#0066C5] dark:hover:bg-[#1A75D0] text-white flex items-center justify-center shrink-0 transition-transform active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
       >
         {isPlaying ? (
-          <Pause className="w-4 h-4 fill-current" />
+          <Pause className="w-4 h-4 fill-current" aria-hidden="true" />
         ) : (
-          <Play className="w-4 h-4 fill-current ml-0.5" />
+          <Play className="w-4 h-4 fill-current ml-0.5" aria-hidden="true" />
         )}
       </button>
 
       <div className="flex-1 flex flex-col gap-1 min-w-0">
-        <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#0A0D14] dark:text-white/90">
+        <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-ink">
           <span className="inline-flex items-center gap-1 truncate">
-            <Mic className="w-3 h-3 text-[#0F2942] dark:text-[#58A6FF] shrink-0" />
+            <Mic className="w-3 h-3 text-accent-link shrink-0" aria-hidden="true" />
             <span className="truncate">{label}</span>
           </span>
-          <span className="font-mono text-[10px] text-[#525866] dark:text-white/60 shrink-0">
+          <span className="font-mono text-[11px] tabular-nums text-ink-muted shrink-0">
             {formatAudioTime(currentTime)}
             {duration > 0 ? ` / ${formatAudioTime(duration)}` : ""}
           </span>
@@ -131,7 +131,7 @@ export default function VoiceNotePlayer({
           value={progressValue}
           onChange={handleSeek}
           aria-label="Progression de la note vocale"
-          className="w-full h-1.5 accent-[#0F2942] dark:accent-[#0066C5] cursor-pointer"
+          className="w-full h-1.5 accent-accent cursor-pointer"
         />
       </div>
     </div>

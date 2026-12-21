@@ -1,4 +1,5 @@
 import React from "react";
+import { cn } from "@/lib/cn";
 
 export interface PageHeaderProps {
   title: string;
@@ -8,8 +9,7 @@ export interface PageHeaderProps {
 }
 
 /**
- * PageHeader — Entête monumental et solennel pour toutes les pages secondaires de LexBénin.
- * Utilise la police Plus Jakarta Sans (via font-editorial) pour allier modernité géométrique, autorité et clarté.
+ * PageHeader : entête éditorial monumental pour toutes les pages secondaires de LexBénin.
  */
 export default function PageHeader({
   title,
@@ -18,17 +18,17 @@ export default function PageHeader({
   className = "",
 }: PageHeaderProps) {
   return (
-    <header className={`w-full text-center mb-12 sm:mb-16 flex flex-col items-center ${className}`}>
+    <header className={cn("w-full text-center mb-10 sm:mb-14 flex flex-col items-center", className)}>
       {badge && (
-        <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-mono font-medium mb-4 bg-black/5 dark:bg-white/10 text-[#0F2942] dark:text-amber-400 border border-black/10 dark:border-white/10">
+        <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-mono font-medium mb-4 bg-black/5 dark:bg-white/10 text-accent dark:text-accent-link border border-line">
           {badge}
         </span>
       )}
-      <h1 className="font-editorial text-5xl sm:text-6xl md:text-7xl font-bold text-[#0A0D14] dark:text-white tracking-[-0.03em] leading-[1.08] mb-4 text-balance">
+      <h1 className="font-editorial text-4xl sm:text-5xl md:text-6xl font-bold text-ink tracking-[-0.03em] leading-[1.08] mb-4 text-balance">
         {title}
       </h1>
       {subtitle && (
-        <p className="text-base sm:text-lg md:text-xl text-[#525866] dark:text-white/70 font-normal max-w-2xl mx-auto text-balance">
+        <p className="text-base sm:text-lg text-ink-muted font-normal max-w-2xl mx-auto text-balance">
           {subtitle}
         </p>
       )}

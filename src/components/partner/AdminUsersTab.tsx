@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -23,6 +23,14 @@ import {
   updateAdminUser,
 } from "@/lib/api";
 import { ROLE_LABELS } from "@/lib/auth";
+import {
+  AUDIT_EVENT_LABELS,
+  formatBeninDateTime,
+  formatUserAgent,
+  getHumanLabel,
+  REVOKED_REASON_LABELS,
+  SESSION_STATE_LABELS,
+} from "@/lib/formatters";
 import type {
   AdminUserItem,
   AuditLogItem,
@@ -30,19 +38,56 @@ import type {
   UserRole,
   UserSessionItem,
 } from "@/lib/types";
-import { CivicCard, PillButton } from "@/components/ui";
+import {
+  CivicCard,
+  CivicInput,
+  CivicSelect,
+  ConfirmDialog,
+  PaginationBar,
+  PillButton,
+  useToast,
+} from "@/components/ui";
 
 interface AdminUsersTabProps {
   currentUser: UserProfile;
 }
 
+type PendingAdminAction =
+  | { kind: "role"; target: AdminUserItem; nextRole: UserRole }
+  | { kind: "toggle-active"; target: AdminUserItem }
+  | { kind: "reset-password"; target: AdminUserItem }
+  | { kind: "revoke-session"; sessionId: string; userId: string; userLabel: string };
+
+const AUDIT_FILTER_OPTIONS = [
+  { value: "ALL", label: "Tous les événements" },
+  { value: "user_invited", label: "Invitations envoyées" },
+  { value: "invitation_accepted", label: "Activations de comptes" },
+  { value: "2fa_enrolled", label: "Enrôlements 2FA" },
+  { value: "login_success", label: "Connexions réussies" },
+  { value: "login_failed", label: "Échecs de connexion" },
+  { value: "session_revoked", label: "Révocations de session" },
+  { value: "security_settings_updated", label: "Politique de sécurité" },
+];
+
+const ROLE_FILTER_OPTIONS = [
+  { value: "ALL", label: "Tous les rôles" },
+  { value: "super_admin", label: "Super Administrateur" },
+  { value: "admin", label: "Administrateur" },
+  { value: "partner_jurist", label: "Juriste Partenaire" },
+  { value: "auditor", label: "Auditeur" },
+];
+
 export default function AdminUsersTab({ currentUser }: AdminUsersTabProps) {
+  const { notify } = useToast();
   const isSuperAdmin = currentUser.role === "super_admin";
 
   const [users, setUsers] = useState<AdminUserItem[]>([]);
   const [roleFilter, setRoleFilter] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [loadingUsers, setLoadingUsers] = useState(true);
+  const [usersError, setUsersError] = useState<string | null>(null);
+  const [usersPage, setUsersPage] = useState(1);
+  const [usersPageSize, setUsersPageSize] = useState(10);
 
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteUsername, setInviteUsername] = useState("");
@@ -54,6 +99,9 @@ export default function AdminUsersTab({ currentUser }: AdminUsersTabProps) {
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const [devLinkMsg, setDevLinkMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [busyActionKey, setBusyActionKey] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<PendingAdminAction | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   const [inspectedUserId, setInspectedUserId] = useState<string | null>(null);
   const [userSessions, setUserSessions] = useState<UserSessionItem[]>([]);
@@ -62,14 +110,21 @@ export default function AdminUsersTab({ currentUser }: AdminUsersTabProps) {
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
   const [auditFilter, setAuditFilter] = useState("ALL");
   const [loadingLogs, setLoadingLogs] = useState(true);
+  const [logsError, setLogsError] = useState<string | null>(null);
+  const [logsPage, setLogsPage] = useState(1);
+  const [logsPageSize, setLogsPageSize] = useState(10);
 
   const loadUsers = useCallback(async () => {
     setLoadingUsers(true);
+    setUsersError(null);
     try {
       const data = await fetchAdminUsers(roleFilter, searchQuery);
       setUsers(data);
+      setUsersPage(1);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Erreur de chargement des comptes.");
+      const msg = err instanceof Error ? err.message : "Erreur de chargement des comptes.";
+      setUsersError(msg);
+      setErrorMsg(msg);
     } finally {
       setLoadingUsers(false);
     }
@@ -77,11 +132,15 @@ export default function AdminUsersTab({ currentUser }: AdminUsersTabProps) {
 
   const loadLogs = useCallback(async () => {
     setLoadingLogs(true);
+    setLogsError(null);
     try {
-      const logs = await fetchAuditLogs(auditFilter, 40);
+      const logs = await fetchAuditLogs(auditFilter, 100);
       setAuditLogs(logs);
+      setLogsPage(1);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Erreur de chargement des logs d'audit.");
+      const msg = err instanceof Error ? err.message : "Erreur de chargement du journal d'audit.";
+      setLogsError(msg);
+      setErrorMsg(msg);
     } finally {
       setLoadingLogs(false);
     }
@@ -94,6 +153,31 @@ export default function AdminUsersTab({ currentUser }: AdminUsersTabProps) {
   useEffect(() => {
     void loadLogs();
   }, [loadLogs]);
+
+  const paginatedUsers = useMemo(() => {
+    const start = (usersPage - 1) * usersPageSize;
+    return users.slice(start, start + usersPageSize);
+  }, [users, usersPage, usersPageSize]);
+
+  const paginatedLogs = useMemo(() => {
+    const start = (logsPage - 1) * logsPageSize;
+    return auditLogs.slice(start, start + logsPageSize);
+  }, [auditLogs, logsPage, logsPageSize]);
+
+  const creatableRoles: UserRole[] = isSuperAdmin
+    ? ["super_admin", "admin", "partner_jurist", "auditor"]
+    : ["partner_jurist", "auditor"];
+
+  const creatableRoleOptions = useMemo(
+    () => creatableRoles.map((r) => ({ value: r, label: ROLE_LABELS[r] })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isSuperAdmin]
+  );
+
+  const canManageTarget = (target: AdminUserItem) => {
+    if (isSuperAdmin) return true;
+    return target.role === "partner_jurist" || target.role === "auditor";
+  };
 
   const handleInviteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -115,46 +199,20 @@ export default function AdminUsersTab({ currentUser }: AdminUsersTabProps) {
       setInviteUsername("");
       setInviteOrg("");
       setInviteFullName("");
+      notify(res.message, "success");
       await Promise.all([loadUsers(), loadLogs()]);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Impossible de créer l'invitation.");
+      const msg = err instanceof Error ? err.message : "Impossible de créer l'invitation.";
+      setErrorMsg(msg);
+      notify(msg, "error");
     } finally {
       setInviting(false);
     }
   };
 
-  const canManageTarget = (target: AdminUserItem) => {
-    if (isSuperAdmin) return true;
-    return target.role === "partner_jurist" || target.role === "auditor";
-  };
-
-  const handleToggleActive = async (target: AdminUserItem) => {
-    setErrorMsg(null);
-    setFeedbackMsg(null);
-    try {
-      await updateAdminUser(target.id, { is_active: !target.is_active });
-      setFeedbackMsg(
-        `Compte ${target.username} ${!target.is_active ? "réactivé" : "désactivé"}.`
-      );
-      await Promise.all([loadUsers(), loadLogs()]);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Action refusée.");
-    }
-  };
-
-  const handleChangeRole = async (target: AdminUserItem, nextRole: UserRole) => {
-    setErrorMsg(null);
-    setFeedbackMsg(null);
-    try {
-      await updateAdminUser(target.id, { role: nextRole });
-      setFeedbackMsg(`Rôle de ${target.username} modifié vers ${ROLE_LABELS[nextRole]}.`);
-      await Promise.all([loadUsers(), loadLogs()]);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Changement de rôle refusé.");
-    }
-  };
-
   const handleResendInvite = async (target: AdminUserItem) => {
+    const key = `invite-${target.id}`;
+    setBusyActionKey(key);
     setErrorMsg(null);
     setFeedbackMsg(null);
     setDevLinkMsg(null);
@@ -162,25 +220,14 @@ export default function AdminUsersTab({ currentUser }: AdminUsersTabProps) {
       const res = await resendAdminUserInvite(target.id);
       setFeedbackMsg(res.message);
       setDevLinkMsg(res.dev_invitation_url ?? null);
+      notify(res.message, "success");
       await Promise.all([loadUsers(), loadLogs()]);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Impossible de renvoyer l'invitation.");
-    }
-  };
-
-  const handleSendReset = async (target: AdminUserItem) => {
-    setErrorMsg(null);
-    setFeedbackMsg(null);
-    setDevLinkMsg(null);
-    try {
-      const res = await adminSendPasswordReset(target.id);
-      setFeedbackMsg(res.message);
-      setDevLinkMsg(res.dev_reset_url ?? null);
-      await loadLogs();
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Impossible d'envoyer le lien de réinitialisation."
-      );
+      const msg = err instanceof Error ? err.message : "Impossible de renvoyer l'invitation.";
+      setErrorMsg(msg);
+      notify(msg, "error");
+    } finally {
+      setBusyActionKey(null);
     }
   };
 
@@ -196,46 +243,133 @@ export default function AdminUsersTab({ currentUser }: AdminUsersTabProps) {
       const data = await fetchAdminUserSessions(userId, true);
       setUserSessions(data);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Erreur de lecture des sessions.");
+      const msg = err instanceof Error ? err.message : "Erreur de lecture des sessions.";
+      setErrorMsg(msg);
+      notify(msg, "error");
     } finally {
       setLoadingSessions(false);
     }
   };
 
-  const handleForceRevokeSession = async (sessionId: string, userId: string) => {
+  const executePendingAction = async () => {
+    if (!pendingAction) return;
+    setConfirmBusy(true);
     setErrorMsg(null);
+    setFeedbackMsg(null);
+    setDevLinkMsg(null);
+
     try {
-      await forceRevokeAdminSession(sessionId);
-      setFeedbackMsg("Session révoquée immédiatement.");
-      const data = await fetchAdminUserSessions(userId, true);
-      setUserSessions(data);
-      await Promise.all([loadUsers(), loadLogs()]);
+      if (pendingAction.kind === "role") {
+        const { target, nextRole } = pendingAction;
+        setBusyActionKey(`role-${target.id}`);
+        await updateAdminUser(target.id, { role: nextRole });
+        const msg = `Rôle de ${target.username} modifié vers ${ROLE_LABELS[nextRole]}.`;
+        setFeedbackMsg(msg);
+        notify(msg, "success");
+        await Promise.all([loadUsers(), loadLogs()]);
+      } else if (pendingAction.kind === "toggle-active") {
+        const { target } = pendingAction;
+        setBusyActionKey(`toggle-${target.id}`);
+        await updateAdminUser(target.id, { is_active: !target.is_active });
+        const msg = `Compte ${target.username} ${!target.is_active ? "réactivé" : "désactivé"}.`;
+        setFeedbackMsg(msg);
+        notify(msg, "success");
+        await Promise.all([loadUsers(), loadLogs()]);
+      } else if (pendingAction.kind === "reset-password") {
+        const { target } = pendingAction;
+        setBusyActionKey(`reset-${target.id}`);
+        const res = await adminSendPasswordReset(target.id);
+        setFeedbackMsg(res.message);
+        setDevLinkMsg(res.dev_reset_url ?? null);
+        notify(res.message, "success");
+        await loadLogs();
+      } else if (pendingAction.kind === "revoke-session") {
+        const { sessionId, userId } = pendingAction;
+        setBusyActionKey(`revoke-${sessionId}`);
+        await forceRevokeAdminSession(sessionId);
+        const msg = "Session révoquée immédiatement.";
+        setFeedbackMsg(msg);
+        notify(msg, "success");
+        const data = await fetchAdminUserSessions(userId, true);
+        setUserSessions(data);
+        await Promise.all([loadUsers(), loadLogs()]);
+      }
+      setPendingAction(null);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Impossible de révoquer la session.");
+      const msg = err instanceof Error ? err.message : "Action refusée.";
+      setErrorMsg(msg);
+      setPendingAction(null);
+      notify(msg, "error");
+    } finally {
+      setConfirmBusy(false);
+      setBusyActionKey(null);
     }
   };
 
-  const creatableRoles: UserRole[] = isSuperAdmin
-    ? ["super_admin", "admin", "partner_jurist", "auditor"]
-    : ["partner_jurist", "auditor"];
+  const dialogCopy = useMemo(() => {
+    if (!pendingAction) {
+      return { title: "", description: "", confirmLabel: "Confirmer", danger: false };
+    }
+    if (pendingAction.kind === "role") {
+      return {
+        title: `Modifier le rôle de ${pendingAction.target.username} ?`,
+        description: `Le compte passera de « ${ROLE_LABELS[pendingAction.target.role]} » à « ${ROLE_LABELS[pendingAction.nextRole]} ». Ses droits d'accès seront mis à jour immédiatement.`,
+        confirmLabel: "Confirmer le changement",
+        danger: pendingAction.nextRole === "super_admin" || pendingAction.target.role === "super_admin",
+      };
+    }
+    if (pendingAction.kind === "toggle-active") {
+      const disabling = pendingAction.target.is_active;
+      return {
+        title: disabling
+          ? `Désactiver le compte ${pendingAction.target.username} ?`
+          : `Réactiver le compte ${pendingAction.target.username} ?`,
+        description: disabling
+          ? "L'utilisateur ne pourra plus se connecter et ses sessions actives seront révoquées."
+          : "L'utilisateur pourra de nouveau accéder au portail partenaire avec son authentification 2FA.",
+        confirmLabel: disabling ? "Désactiver le compte" : "Réactiver le compte",
+        danger: disabling,
+      };
+    }
+    if (pendingAction.kind === "reset-password") {
+      return {
+        title: `Envoyer un lien de réinitialisation à ${pendingAction.target.username} ?`,
+        description: `Un lien unique et temporaire sera envoyé à ${pendingAction.target.email} pour définir un nouveau mot de passe.`,
+        confirmLabel: "Envoyer le lien",
+        danger: false,
+      };
+    }
+    return {
+      title: `Révoquer la session de ${pendingAction.userLabel} ?`,
+      description: "L'appareil associé sera immédiatement déconnecté et devra se réauthentifier.",
+      confirmLabel: "Révoquer la session",
+      danger: true,
+    };
+  }, [pendingAction]);
 
   return (
     <div className="flex flex-col gap-6 w-full">
       {errorMsg && (
-        <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/25 text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0" />
+        <div
+          role="alert"
+          className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/25 text-xs text-red-700 dark:text-red-300 flex items-center gap-2"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>{errorMsg}</span>
         </div>
       )}
 
       {feedbackMsg && (
-        <div className="p-3.5 rounded-xl bg-[#10B981]/10 border border-[#10B981]/25 text-xs text-[#10B981] space-y-1.5">
+        <div
+          role="status"
+          className="p-3.5 rounded-xl bg-status-success-bg border border-emerald-500/25 text-xs text-status-success space-y-1.5"
+        >
           <div className="flex items-center gap-2 font-semibold">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{feedbackMsg}</span>
           </div>
           {devLinkMsg && (
-            <p className="font-mono text-[11px] text-[#0A0D14] dark:text-white break-all">
+            <p className="font-mono text-[11px] text-ink break-all">
               Lien dev SMTP : {devLinkMsg}
             </p>
           )}
@@ -243,184 +377,226 @@ export default function AdminUsersTab({ currentUser }: AdminUsersTabProps) {
       )}
 
       {/* 1. Inviter un nouveau compte (zéro mot de passe saisi) */}
-      <CivicCard elevated className="p-6">
+      <CivicCard elevated>
         <div className="flex items-center gap-2.5 mb-2">
-          <UserPlus className="w-5 h-5 text-[#0066C5] dark:text-[#4EA3FF]" />
-          <h3 className="font-editorial text-2xl text-[#0A0D14] dark:text-white">
+          <UserPlus className="w-5 h-5 text-accent-link shrink-0" aria-hidden="true" />
+          <h3 className="font-editorial text-2xl text-ink font-semibold">
             Inviter un collaborateur par e-mail
           </h3>
         </div>
-        <p className="text-xs text-[#525866] dark:text-white/70 mb-4">
+        <p className="text-xs text-ink-muted mb-5">
           Aucun mot de passe n&apos;est créé par l&apos;administrateur. Le compte naît verrouillé
           et le destinataire définit ses coordonnées et son mot de passe via le lien unique envoyé
           par e-mail.
         </p>
 
-        <form onSubmit={handleInviteSubmit} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          <input
+        <form
+          onSubmit={handleInviteSubmit}
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-end"
+        >
+          <CivicInput
+            id="invite-email"
+            label="E-mail du nouvel utilisateur"
             type="email"
             required
-            aria-label="E-mail du nouvel utilisateur"
-            placeholder="E-mail professionnel *"
+            fieldSize="form"
+            placeholder="prenom.nom@barreau.bj"
             value={inviteEmail}
             onChange={(e) => setInviteEmail(e.target.value)}
-            className="px-3.5 py-2 text-sm rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
           />
-          <input
+          <CivicInput
+            id="invite-username"
+            label="Nom d'utilisateur suggéré"
             type="text"
             required
-            aria-label="Nom d'utilisateur suggéré"
-            placeholder="Identifiant (ex: me.kossi) *"
+            fieldSize="form"
+            placeholder="me.kossi"
             value={inviteUsername}
             onChange={(e) => setInviteUsername(e.target.value)}
-            className="px-3.5 py-2 text-sm rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
           />
-          <select
-            aria-label="Rôle attribué"
+          <CivicSelect
+            id="invite-role"
+            label="Rôle attribué"
+            fieldSize="form"
             value={inviteRole}
-            onChange={(e) => setInviteRole(e.target.value as UserRole)}
-            className="px-3.5 py-2 text-sm rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
-          >
-            {creatableRoles.map((r) => (
-              <option key={r} value={r}>
-                {ROLE_LABELS[r]}
-              </option>
-            ))}
-          </select>
-          <input
+            onChange={(val) => setInviteRole(val as UserRole)}
+            options={creatableRoleOptions}
+          />
+          <CivicInput
+            id="invite-fullname"
+            label="Nom complet provisoire"
             type="text"
-            aria-label="Nom complet provisoire"
-            placeholder="Nom complet (optionnel)"
+            fieldSize="form"
+            placeholder="Optionnel"
             value={inviteFullName}
             onChange={(e) => setInviteFullName(e.target.value)}
-            className="px-3.5 py-2 text-sm rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
           />
-          <input
+          <CivicInput
+            id="invite-org"
+            label="Organisation / Cabinet"
             type="text"
-            aria-label="Organisation"
-            placeholder="Organisation / Cabinet (optionnel)"
+            fieldSize="form"
+            placeholder="Optionnel"
             value={inviteOrg}
             onChange={(e) => setInviteOrg(e.target.value)}
-            className="px-3.5 py-2 text-sm rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
           />
-          <PillButton type="submit" variant="primary" size="md" disabled={inviting}>
-            <Mail className="w-4 h-4" />
-            <span>{inviting ? "Envoi..." : "Créer & Envoyer l'invitation"}</span>
+          <PillButton
+            type="submit"
+            variant="primary"
+            size="md"
+            loading={inviting}
+            loadingLabel="Envoi..."
+            className="w-full h-12"
+          >
+            <Mail className="w-4 h-4" aria-hidden="true" />
+            <span>Créer &amp; Envoyer l&apos;invitation</span>
           </PillButton>
         </form>
       </CivicCard>
 
       {/* 2. Annuaire des comptes */}
-      <CivicCard elevated className="p-6">
+      <CivicCard elevated>
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-2">
-            <Shield className="w-5 h-5 text-[#0066C5] dark:text-[#4EA3FF]" />
-            <h3 className="font-editorial text-2xl text-[#0A0D14] dark:text-white">
+            <Shield className="w-5 h-5 text-accent-link shrink-0" aria-hidden="true" />
+            <h3 className="font-editorial text-2xl text-ink font-semibold">
               Comptes &amp; Rôles ({users.length})
             </h3>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="Filtrer par rôle"
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <CivicSelect
+              label="Filtrer par rôle"
+              srOnlyLabel
+              fieldSize="filter"
               value={roleFilter}
-              onChange={(e) => setRoleFilter(e.target.value)}
-              className="px-3 py-1.5 text-xs rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
-            >
-              <option value="ALL">Tous les rôles</option>
-              <option value="super_admin">Super Administrateur</option>
-              <option value="admin">Administrateur</option>
-              <option value="partner_jurist">Juriste Partenaire</option>
-              <option value="auditor">Auditeur</option>
-            </select>
-            <input
+              onChange={setRoleFilter}
+              options={ROLE_FILTER_OPTIONS}
+              containerClassName="w-full sm:w-48"
+            />
+            <CivicInput
+              label="Rechercher un compte"
+              srOnlyLabel
               type="search"
+              fieldSize="filter"
               placeholder="Rechercher e-mail, nom..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="px-3 py-1.5 text-xs rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
+              containerClassName="w-full sm:w-52"
             />
             <PillButton
               type="button"
               variant="secondary"
               size="sm"
+              aria-label="Actualiser la liste des comptes"
               onClick={() => void loadUsers()}
+              className="min-w-11 min-h-11 sm:min-w-10 sm:min-h-10 px-3"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loadingUsers ? "animate-spin" : ""}`} />
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${loadingUsers ? "animate-spin" : ""}`}
+                aria-hidden="true"
+              />
             </PillButton>
           </div>
         </div>
 
+        {usersError && (
+          <div
+            role="alert"
+            className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/25 text-xs text-red-700 dark:text-red-300 flex flex-wrap items-center justify-between gap-2"
+          >
+            <span>{usersError}</span>
+            <PillButton type="button" variant="secondary" size="sm" onClick={() => void loadUsers()}>
+              Réessayer
+            </PillButton>
+          </div>
+        )}
+
         {loadingUsers ? (
-          <p className="text-xs text-[#525866] dark:text-white/60 py-4">Chargement des comptes...</p>
+          <div className="space-y-3 py-2" aria-busy="true">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div
+                key={i}
+                className="h-24 rounded-2xl bg-surface-subtle border border-line animate-pulse"
+              />
+            ))}
+          </div>
+        ) : paginatedUsers.length === 0 ? (
+          <div className="py-8 text-center rounded-2xl bg-surface-subtle border border-line">
+            <p className="text-sm text-ink-muted">Aucun compte trouvé pour ces critères.</p>
+          </div>
         ) : (
           <div className="space-y-3">
-            {users.map((u) => {
+            {paginatedUsers.map((u) => {
               const manageable = canManageTarget(u);
+              const rowBusy = busyActionKey?.endsWith(u.id) ?? false;
               return (
                 <div
                   key={u.id}
                   data-testid={`admin-user-${u.username}`}
-                  className="p-4 rounded-2xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/10 dark:border-white/10 space-y-3"
+                  className="p-4 rounded-2xl bg-surface-subtle border border-line space-y-3"
                 >
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-sm text-[#0A0D14] dark:text-white">
+                        <span className="font-semibold text-sm text-ink">
                           {u.full_name || u.username}
                         </span>
-                        <span className="font-mono text-xs text-[#525866] dark:text-white/60">
-                          @{u.username}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-full text-[11px] font-mono bg-[#0066C5]/10 text-[#0066C5] dark:text-[#4EA3FF]">
+                        <span className="font-mono text-xs text-ink-muted">@{u.username}</span>
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-mono bg-accent/10 text-accent-link border border-accent/20">
                           {ROLE_LABELS[u.role]}
                         </span>
                         <span
                           className={`px-2 py-0.5 rounded-full text-[11px] font-mono ${
                             u.is_active
-                              ? "bg-[#10B981]/15 text-[#10B981]"
-                              : "bg-red-500/15 text-red-600 dark:text-red-400"
+                              ? "bg-status-success-bg text-status-success"
+                              : "bg-red-500/15 text-red-700 dark:text-red-300"
                           }`}
                         >
                           {u.is_active ? "Actif" : "Désactivé"}
                         </span>
                         {!u.email_verified_at && (
-                          <span className="px-2 py-0.5 rounded-full text-[11px] font-mono bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                          <span className="px-2 py-0.5 rounded-full text-[11px] font-mono bg-amber-500/15 text-amber-800 dark:text-amber-300">
                             Invitation en attente
                           </span>
                         )}
                         {u.two_factor_confirmed_at && (
-                          <span className="px-2 py-0.5 rounded-full text-[11px] font-mono bg-[#10B981]/10 text-[#10B981]">
-                            2FA OK
+                          <span className="px-2 py-0.5 rounded-full text-[11px] font-mono bg-status-success-bg text-status-success">
+                            2FA activée
                           </span>
                         )}
                       </div>
-                      <p className="text-xs font-mono text-[#525866] dark:text-white/65 mt-1">
+                      <p className="text-xs font-mono text-ink-muted mt-1 break-all">
                         {u.email}
                         {u.organization ? ` • ${u.organization}` : ""} • Sessions actives :{" "}
-                        {u.active_sessions_count}
+                        <span className="tabular-nums">{u.active_sessions_count}</span>
                       </p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
                       {manageable && u.id !== currentUser.id && (
                         <>
-                          <select
-                            aria-label={`Changer le rôle de ${u.username}`}
+                          <CivicSelect
+                            label={`Changer le rôle de ${u.username}`}
+                            srOnlyLabel
+                            fieldSize="filter"
+                            disabled={rowBusy}
                             value={u.role}
-                            onChange={(e) => void handleChangeRole(u, e.target.value as UserRole)}
-                            className="px-2.5 py-1 text-xs rounded-lg bg-white dark:bg-[#14171D] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
-                          >
-                            {creatableRoles.map((r) => (
-                              <option key={r} value={r}>
-                                {ROLE_LABELS[r]}
-                              </option>
-                            ))}
-                          </select>
+                            onChange={(next) => {
+                              const nextRole = next as UserRole;
+                              if (nextRole !== u.role) {
+                                setPendingAction({ kind: "role", target: u, nextRole });
+                              }
+                            }}
+                            options={creatableRoleOptions}
+                            containerClassName="w-44"
+                          />
                           <PillButton
                             type="button"
-                            variant="secondary"
+                            variant={u.is_active ? "danger" : "secondary"}
                             size="sm"
-                            onClick={() => void handleToggleActive(u)}
+                            disabled={rowBusy}
+                            className="min-h-11 sm:min-h-9"
+                            onClick={() => setPendingAction({ kind: "toggle-active", target: u })}
                           >
                             {u.is_active ? "Désactiver" : "Réactiver"}
                           </PillButton>
@@ -432,9 +608,13 @@ export default function AdminUsersTab({ currentUser }: AdminUsersTabProps) {
                           type="button"
                           variant="secondary"
                           size="sm"
+                          loading={busyActionKey === `invite-${u.id}`}
+                          loadingLabel="Envoi..."
+                          disabled={rowBusy}
+                          className="min-h-11 sm:min-h-9"
                           onClick={() => void handleResendInvite(u)}
                         >
-                          <Mail className="w-3.5 h-3.5" />
+                          <Mail className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>Renvoyer invitation</span>
                         </PillButton>
                       )}
@@ -444,9 +624,11 @@ export default function AdminUsersTab({ currentUser }: AdminUsersTabProps) {
                           type="button"
                           variant="ghost"
                           size="sm"
-                          onClick={() => void handleSendReset(u)}
+                          disabled={rowBusy}
+                          className="min-h-11 sm:min-h-9"
+                          onClick={() => setPendingAction({ kind: "reset-password", target: u })}
                         >
-                          <KeyRound className="w-3.5 h-3.5" />
+                          <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>Lien reset MDP</span>
                         </PillButton>
                       )}
@@ -455,6 +637,7 @@ export default function AdminUsersTab({ currentUser }: AdminUsersTabProps) {
                         type="button"
                         variant="ghost"
                         size="sm"
+                        className="min-h-11 sm:min-h-9"
                         onClick={() => void handleInspectSessions(u.id)}
                       >
                         {inspectedUserId === u.id ? "Masquer sessions" : "Voir sessions"}
@@ -463,37 +646,62 @@ export default function AdminUsersTab({ currentUser }: AdminUsersTabProps) {
                   </div>
 
                   {inspectedUserId === u.id && (
-                    <div className="pt-3 border-t border-black/10 dark:border-white/10 space-y-2">
+                    <div className="pt-3 border-t border-line space-y-2">
                       {loadingSessions ? (
-                        <p className="text-xs text-[#525866] dark:text-white/60">
-                          Chargement des sessions...
-                        </p>
+                        <p className="text-xs text-ink-muted">Chargement des sessions...</p>
                       ) : userSessions.length === 0 ? (
-                        <p className="text-xs text-[#525866] dark:text-white/60">
+                        <p className="text-xs text-ink-muted">
                           Aucune session enregistrée pour cet utilisateur.
                         </p>
                       ) : (
-                        userSessions.map((sess) => (
-                          <div
-                            key={sess.id}
-                            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white dark:bg-[#14171D] border border-black/10 dark:border-white/10 text-xs font-mono"
-                          >
-                            <span className="text-[#0A0D14] dark:text-white">
-                              {sess.ip_address || "IP ?"} • {sess.session_state} •{" "}
-                              {sess.is_active ? "ACTIVE" : `RÉVOQUÉE (${sess.revoked_reason || "-"})`}
-                            </span>
-                            {sess.is_active && (
-                              <button
-                                type="button"
-                                onClick={() => void handleForceRevokeSession(sess.id, u.id)}
-                                className="inline-flex items-center gap-1 text-red-600 dark:text-red-400 hover:underline"
-                              >
-                                <Trash2 className="w-3 h-3" />
-                                <span>Révoquer</span>
-                              </button>
-                            )}
-                          </div>
-                        ))
+                        userSessions.map((sess) => {
+                          const stateLabel = getHumanLabel(
+                            SESSION_STATE_LABELS,
+                            sess.session_state,
+                            "Inconnu"
+                          );
+                          const reasonLabel = sess.revoked_reason
+                            ? getHumanLabel(REVOKED_REASON_LABELS, sess.revoked_reason)
+                            : null;
+                          const ipLabel = sess.ip_address || "Adresse IP inconnue";
+                          return (
+                            <div
+                              key={sess.id}
+                              className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-card-elevated border border-line text-xs"
+                            >
+                              <div className="min-w-0 space-y-0.5">
+                                <p className="font-medium text-ink" title={sess.user_agent || undefined}>
+                                  {formatUserAgent(sess.user_agent)}
+                                </p>
+                                <p className="font-mono text-[11px] text-ink-muted tabular-nums">
+                                  {ipLabel} • {stateLabel}
+                                  {!sess.is_active && reasonLabel ? ` (${reasonLabel})` : ""}
+                                  {sess.last_seen_at
+                                    ? ` • ${formatBeninDateTime(sess.last_seen_at)}`
+                                    : ""}
+                                </p>
+                              </div>
+                              {sess.is_active && (
+                                <button
+                                  type="button"
+                                  disabled={busyActionKey === `revoke-${sess.id}`}
+                                  onClick={() =>
+                                    setPendingAction({
+                                      kind: "revoke-session",
+                                      sessionId: sess.id,
+                                      userId: u.id,
+                                      userLabel: u.full_name || u.username,
+                                    })
+                                  }
+                                  className="min-h-11 sm:min-h-9 px-3 rounded-lg inline-flex items-center gap-1.5 text-red-700 dark:text-red-300 hover:bg-red-500/10 font-medium transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                  <span>Révoquer</span>
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })
                       )}
                     </div>
                   )}
@@ -502,61 +710,137 @@ export default function AdminUsersTab({ currentUser }: AdminUsersTabProps) {
             })}
           </div>
         )}
+
+        {users.length > 0 && (
+          <PaginationBar
+            page={usersPage}
+            pageSize={usersPageSize}
+            totalItems={users.length}
+            onPageChange={setUsersPage}
+            onPageSizeChange={(size) => {
+              setUsersPageSize(size);
+              setUsersPage(1);
+            }}
+            label="Pagination des comptes"
+            className="mt-4"
+          />
+        )}
       </CivicCard>
 
       {/* 3. Journal d'audit sécurité */}
-      <CivicCard elevated className="p-6">
+      <CivicCard elevated>
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-2">
-            <History className="w-5 h-5 text-[#0066C5] dark:text-[#4EA3FF]" />
-            <h3 className="font-editorial text-2xl text-[#0A0D14] dark:text-white">
-              Journal d&apos;audit sécurité
+            <History className="w-5 h-5 text-accent-link shrink-0" aria-hidden="true" />
+            <h3 className="font-editorial text-2xl text-ink font-semibold">
+              Journal d&apos;audit sécurité ({auditLogs.length})
             </h3>
           </div>
-          <div className="flex items-center gap-2">
-            <select
-              aria-label="Filtrer les événements d'audit"
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <CivicSelect
+              label="Filtrer les événements d'audit"
+              srOnlyLabel
+              fieldSize="filter"
               value={auditFilter}
-              onChange={(e) => setAuditFilter(e.target.value)}
-              className="px-3 py-1.5 text-xs rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/15 dark:border-white/15 text-[#0A0D14] dark:text-white"
+              onChange={setAuditFilter}
+              options={AUDIT_FILTER_OPTIONS}
+              containerClassName="w-full sm:w-56"
+            />
+            <PillButton
+              type="button"
+              variant="secondary"
+              size="sm"
+              aria-label="Actualiser le journal d'audit"
+              onClick={() => void loadLogs()}
+              className="min-w-11 min-h-11 sm:min-w-10 sm:min-h-10 px-3"
             >
-              <option value="ALL">Tous les événements</option>
-              <option value="user_invited">Invitations</option>
-              <option value="invitation_accepted">Activations de comptes</option>
-              <option value="2fa_enrolled">Enrôlements 2FA</option>
-              <option value="login_success">Connexions réussies</option>
-              <option value="login_failed">Échecs de connexion</option>
-              <option value="session_revoked">Révocations de session</option>
-              <option value="security_settings_updated">Paramètres sécurité</option>
-            </select>
-            <PillButton type="button" variant="secondary" size="sm" onClick={() => void loadLogs()}>
-              <RefreshCw className={`w-3.5 h-3.5 ${loadingLogs ? "animate-spin" : ""}`} />
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${loadingLogs ? "animate-spin" : ""}`}
+                aria-hidden="true"
+              />
             </PillButton>
           </div>
         </div>
 
-        <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-          {auditLogs.map((log) => (
-            <div
-              key={log.id}
-              className="px-3.5 py-2.5 rounded-xl bg-[#FAF9F6] dark:bg-[#0B0D12] border border-black/10 dark:border-white/10 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-            >
-              <div>
-                <span className="font-mono font-semibold text-[#0066C5] dark:text-[#4EA3FF] mr-2">
-                  [{log.event_type}]
-                </span>
-                <span className="text-[#0A0D14] dark:text-white">
-                  {log.actor_email || "Système"}
-                  {log.target_email ? ` → ${log.target_email}` : ""}
+        {logsError && (
+          <div
+            role="alert"
+            className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/25 text-xs text-red-700 dark:text-red-300 flex flex-wrap items-center justify-between gap-2"
+          >
+            <span>{logsError}</span>
+            <PillButton type="button" variant="secondary" size="sm" onClick={() => void loadLogs()}>
+              Réessayer
+            </PillButton>
+          </div>
+        )}
+
+        {loadingLogs ? (
+          <div className="space-y-2" aria-busy="true">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div
+                key={i}
+                className="h-12 rounded-xl bg-surface-subtle border border-line animate-pulse"
+              />
+            ))}
+          </div>
+        ) : paginatedLogs.length === 0 ? (
+          <div className="py-8 text-center rounded-2xl bg-surface-subtle border border-line">
+            <p className="text-sm text-ink-muted">Aucun événement enregistré pour ce filtre.</p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {paginatedLogs.map((log) => (
+              <div
+                key={log.id}
+                className="px-3.5 py-2.5 rounded-xl bg-surface-subtle border border-line text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+              >
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-accent/10 text-accent-link border border-accent/20 shrink-0">
+                    {getHumanLabel(AUDIT_EVENT_LABELS, log.event_type)}
+                  </span>
+                  <span className="text-ink truncate">
+                    {log.actor_email || "Automatisme plateforme"}
+                    {log.target_email ? ` -> ${log.target_email}` : ""}
+                  </span>
+                </div>
+                <span className="font-mono text-[11px] text-ink-muted tabular-nums shrink-0">
+                  {log.ip_address ? `${log.ip_address} • ` : ""}
+                  {formatBeninDateTime(log.created_at)}
                 </span>
               </div>
-              <span className="font-mono text-[11px] text-[#525866] dark:text-white/55">
-                {log.ip_address || "-"} • {new Date(log.created_at).toLocaleString("fr-FR")}
-              </span>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
+
+        {auditLogs.length > 0 && (
+          <PaginationBar
+            page={logsPage}
+            pageSize={logsPageSize}
+            totalItems={auditLogs.length}
+            onPageChange={setLogsPage}
+            onPageSizeChange={(size) => {
+              setLogsPageSize(size);
+              setLogsPage(1);
+            }}
+            label="Pagination du journal d'audit"
+            className="mt-4"
+          />
+        )}
       </CivicCard>
+
+      <ConfirmDialog
+        open={Boolean(pendingAction)}
+        title={dialogCopy.title}
+        description={dialogCopy.description}
+        confirmLabel={dialogCopy.confirmLabel}
+        cancelLabel="Annuler"
+        danger={dialogCopy.danger}
+        isSubmitting={confirmBusy}
+        onConfirm={() => void executePendingAction()}
+        onCancel={() => {
+          if (!confirmBusy) setPendingAction(null);
+        }}
+      />
     </div>
   );
 }

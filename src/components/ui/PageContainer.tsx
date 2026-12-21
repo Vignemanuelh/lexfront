@@ -1,4 +1,5 @@
 import React from "react";
+import { cn } from "@/lib/cn";
 
 export interface PageContainerProps {
   children: React.ReactNode;
@@ -7,8 +8,7 @@ export interface PageContainerProps {
 }
 
 /**
- * PageContainer — Conteneur standard d'alignement pour toutes les pages citoyennes de LexBénin.
- * Assure un centrage parfait et une largeur de lecture idéale (max-w-4xl).
+ * PageContainer : conteneur standard d'alignement pour toutes les pages citoyennes de LexBénin.
  */
 export default function PageContainer({
   children,
@@ -18,7 +18,11 @@ export default function PageContainer({
   return (
     <div
       data-testid="page-container"
-      className={`w-full ${maxWidth} mx-auto px-4 sm:px-6 py-10 sm:py-16 flex flex-col items-center ${className}`}
+      className={cn(
+        "w-full mx-auto px-4 sm:px-6 py-10 sm:py-16 flex flex-col items-center",
+        maxWidth,
+        className
+      )}
     >
       {children}
     </div>

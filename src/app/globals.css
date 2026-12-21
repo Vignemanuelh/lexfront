@@ -3,39 +3,86 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-canvas-bg: var(--canvas-bg, #F7F7F5);
-  --color-surface-card: var(--card-bg, #FFFFFF);
-  --color-surface-subtle: #EFECE6;
+  /* Surfaces & Toile */
+  --color-canvas: var(--canvas-bg);
+  --color-canvas-bg: var(--canvas-bg);
+  --color-card: var(--card-bg);
+  --color-surface-card: var(--card-bg);
+  --color-card-elevated: var(--card-elevated);
+  --color-surface-subtle: var(--surface-subtle);
+
+  /* Bordures & Focus */
+  --color-line: var(--border-subtle);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-focus: var(--border-focus);
+
+  /* Typographie & Contrastes */
+  --color-ink: var(--text-main);
+  --color-text-main: var(--text-main);
+  --color-ink-muted: var(--text-muted);
+  --color-text-muted: var(--text-muted);
+  --color-ink-subtle: var(--text-subtle);
+
+  /* Accents Interactifs */
+  --color-accent: var(--accent-primary);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-link: var(--accent-link);
   --color-primary-navy: #0F2942;
   --color-primary-dark: #001428;
-  --color-text-main: var(--text-main, #0A0D14);
-  --color-text-muted: var(--text-muted, #525866);
-  --color-border-subtle: var(--border-subtle, #E5E7EB);
 
+  /* Statuts Sémantiques (contraste WCAG AA garanti) */
+  --color-status-success: var(--status-success-text);
+  --color-status-success-bg: var(--status-success-bg);
+  --color-status-success-border: var(--status-success-border);
+
+  /* Drapeau officiel du Bénin (réservé aux micro-accents non-interactifs) */
   --color-benin-green: #008751;
   --color-benin-gold: #FCD116;
   --color-benin-red: #E8112D;
 
-  --font-serif: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  /* Polices officielles (variables next/font/google) */
+  --font-serif: var(--font-jakarta), "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: var(--font-jakarta), "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
 }
 
 :root {
   --canvas-bg: #F7F7F5;
+  --card-bg: #FFFFFF;
+  --card-elevated: #F7F7F5;
+  --surface-subtle: #EFECE6;
+  --border-subtle: #E5E7EB;
+  --border-focus: #0F2942;
   --text-main: #0A0D14;
   --text-muted: #525866;
-  --card-bg: #FFFFFF;
-  --border-subtle: #E5E7EB;
+  --text-subtle: #667085;
+  --accent-primary: #0F2942;
+  --accent-hover: #001428;
+  --accent-link: #0052A3;
+  --accent-selection: #0F2942;
+  --status-success-text: #065F46;
+  --status-success-bg: #ECFDF5;
+  --status-success-border: #A7F3D0;
   color-scheme: light;
 }
 
 html.dark {
   --canvas-bg: #0B0D12;
-  --text-main: #FFFFFF;
-  --text-muted: #9CA3AF;
   --card-bg: #0F1217;
+  --card-elevated: #14171D;
+  --surface-subtle: #1A202C;
   --border-subtle: rgba(255, 255, 255, 0.12);
+  --border-focus: rgba(255, 255, 255, 0.35);
+  --text-main: #FFFFFF;
+  --text-muted: rgba(255, 255, 255, 0.72);
+  --text-subtle: rgba(255, 255, 255, 0.52);
+  --accent-primary: #0066C5;
+  --accent-hover: #1A75D0;
+  --accent-link: #60A5FA;
+  --accent-selection: #1B51FF;
+  --status-success-text: #6EE7B7;
+  --status-success-bg: rgba(6, 95, 70, 0.25);
+  --status-success-border: rgba(52, 211, 153, 0.30);
   color-scheme: dark;
 }
 
@@ -53,13 +100,88 @@ body {
 }
 
 ::selection {
-  background-color: #0F2942;
+  background-color: var(--accent-selection);
   color: #FFFFFF;
 }
 
-html.dark ::selection {
-  background-color: #1B51FF;
-  color: #FFFFFF;
+/* Masquage des flèches natives sur les champs numériques avec stepper − / + (MC-12) */
+.no-spinner {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.no-spinner::-webkit-outer-spin-button,
+.no-spinner::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* Containment de scroll natif pour les modales <dialog> (Modern Web Guidance) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Animations natives (remplacent les classes mortes animate-in / fade-in / zoom-in) */
+@keyframes lex-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes lex-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes lex-zoom-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes lex-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(1.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lex-fade-in {
+    animation: lex-fade-in 0.2s ease-out both;
+  }
+  .lex-slide-up {
+    animation: lex-slide-up 0.25s ease-out both;
+  }
+  .lex-zoom-in {
+    animation: lex-zoom-in 0.22s ease-out both;
+  }
+  .lex-drawer-in {
+    animation: lex-drawer-in 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
 }
 
 details.lex-article-details::details-content {

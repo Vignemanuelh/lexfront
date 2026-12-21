@@ -113,9 +113,14 @@ describe("Gestion des sessions, profil, administration des comptes et politique 
     expect(screen.getByTestId("session-row-sess-mobile")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /^Révoquer$/i }));
+    expect(await screen.findByText(/Révoquer cette session \?/i)).toBeInTheDocument();
+    const confirmRevokeBtns = screen.getAllByRole("button", { name: /^Révoquer$/i });
+    fireEvent.click(confirmRevokeBtns[confirmRevokeBtns.length - 1]);
     await waitFor(() => expect(revokeMySessionMock).toHaveBeenCalledWith("sess-mobile"));
 
     fireEvent.click(screen.getByRole("button", { name: /Déconnecter les autres appareils/i }));
+    expect(await screen.findByText(/Déconnecter tous les autres appareils \?/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Tout déconnecter/i }));
     await waitFor(() => expect(logoutAllOtherSessionsMock).toHaveBeenCalledWith(true));
   });
 
@@ -138,6 +143,8 @@ describe("Gestion des sessions, profil, administration des comptes et politique 
       target: { value: "Pass1234!" },
     });
     fireEvent.click(screen.getByRole("button", { name: /Régénérer 8 codes/i }));
+    expect(await screen.findByText(/Régénérer les 8 codes de secours 2FA \?/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Oui, régénérer/i }));
 
     expect(await screen.findByText("XXXX-1111")).toBeInTheDocument();
   });
@@ -186,9 +193,14 @@ describe("Gestion des sessions, profil, administration des comptes et politique 
 
     render(<AdminUsersTab currentUser={regularAdmin} />);
 
-    const roleSelect = (await screen.findByLabelText(/Rôle attribué/i)) as HTMLSelectElement;
-    const optionValues = Array.from(roleSelect.options).map((o) => o.value);
-    expect(optionValues).toEqual(["partner_jurist", "auditor"]);
+    const roleTrigger = await screen.findByLabelText(/Rôle attribué/i);
+    fireEvent.click(roleTrigger);
+    const options = await screen.findAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual([
+      "Juriste Partenaire",
+      "Auditeur (Lecture seule)",
+    ]);
+    fireEvent.click(screen.getByRole("option", { name: /Auditeur/i }));
 
     fireEvent.change(screen.getByLabelText(/E-mail du nouvel utilisateur/i), {
       target: { value: "audit@apdp.bj" },
@@ -196,7 +208,6 @@ describe("Gestion des sessions, profil, administration des comptes et politique 
     fireEvent.change(screen.getByLabelText(/Nom d'utilisateur suggéré/i), {
       target: { value: "audit.apdp" },
     });
-    fireEvent.change(roleSelect, { target: { value: "auditor" } });
     fireEvent.click(screen.getByRole("button", { name: /Créer & Envoyer l'invitation/i }));
 
     await waitFor(() =>
@@ -241,15 +252,19 @@ describe("Gestion des sessions, profil, administration des comptes et politique 
 
     render(<AdminSecuritySettingsTab />);
 
-    const minLenInput = (await screen.findByLabelText(
-      /Longueur min\. mot de passe/i
-    )) as HTMLInputElement;
+    const minLenInput = (await screen.findByLabelText(/Longueur min\. mot de passe/i, {
+      selector: "input",
+    })) as HTMLInputElement;
     expect(minLenInput.value).toBe("12");
 
     fireEvent.change(minLenInput, { target: { value: "14" } });
     fireEvent.click(
       screen.getByRole("button", { name: /Appliquer la politique de sécurité/i })
     );
+    expect(
+      await screen.findByText(/Appliquer la nouvelle politique de sécurité \?/i)
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Confirmer et appliquer/i }));
 
     await waitFor(() =>
       expect(updateSecuritySettingsMock).toHaveBeenCalledWith(

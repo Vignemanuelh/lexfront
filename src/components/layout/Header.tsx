@@ -2,33 +2,48 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { MessageSquare, ShieldCheck } from "lucide-react";
+import { MessageSquare, ShieldCheck, Sun, Moon } from "lucide-react";
 import MenuDrawer from "./MenuDrawer";
 import LexBeninLogo from "@/components/ui/LexBeninLogo";
+import BeninFlag from "@/components/ui/BeninFlag";
+import PillButton from "@/components/ui/PillButton";
 import { useAuth } from "@/lib/auth";
+import { useTheme } from "@/lib/theme";
+import { getWhatsAppUrl } from "@/lib/constants";
 
 export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const { user, isAuthenticated } = useAuth();
+  const { resolvedTheme, setTheme } = useTheme();
+  const whatsappUrl = getWhatsAppUrl("Bonjour LexBénin");
+  const displayName = user ? user.full_name || user.username : "";
+
+  const handleToggleTheme = () => {
+    setTheme(resolvedTheme === "dark" ? "light" : "dark");
+  };
 
   return (
     <>
-      <div className="sticky top-0 z-40 w-full flex flex-col bg-[#F7F7F5]/90 dark:bg-[#0B0D12]/90 backdrop-blur-md border-b border-black/[0.04] dark:border-white/[0.06]">
-        {/* Barre de navigation principale */}
-        <header className="w-full pt-4 pb-3.5 px-6 md:px-12 flex items-center justify-between max-w-6xl mx-auto">
-          <div className="flex items-center gap-3">
-            <Link href="/" aria-label="LexBénin — Accueil" className="flex items-center group">
+      <div className="sticky top-0 z-30 w-full flex flex-col bg-canvas/90 backdrop-blur-md border-b border-black/[0.04] dark:border-white/[0.06]">
+        <header className="w-full py-3 px-4 sm:px-6 md:px-12 flex items-center justify-between max-w-6xl mx-auto gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <Link
+              href="/"
+              aria-label="LexBénin, accueil"
+              className="flex items-center gap-2 group shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus rounded-lg"
+            >
               <LexBeninLogo size="md" />
+              <BeninFlag className="h-3.5 w-5 hidden sm:inline-block" />
             </Link>
-            <span className="text-xs text-[#525866] dark:text-white/60 font-normal hidden sm:inline pl-1">
+            <span className="text-xs text-ink-muted font-normal hidden lg:inline pl-1 truncate">
               Guide citoyen du Code du numérique
             </span>
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <Link
               href="/partenaire"
-              className="hidden md:inline-flex items-center gap-1.5 font-medium rounded-full h-11 px-4 text-xs font-sans text-[#525866] hover:text-[#0A0D14] dark:text-white/70 dark:hover:text-white border border-black/10 dark:border-white/15 hover:border-black/25 dark:hover:border-white/25 transition-all cursor-pointer"
+              className="hidden md:inline-flex items-center gap-1.5 font-medium rounded-full h-11 px-4 text-xs font-sans text-ink-muted hover:text-ink border border-line hover:border-border-focus transition-all"
             >
               <span>Espace Partenaire</span>
             </Link>
@@ -36,45 +51,63 @@ export default function Header() {
             {isAuthenticated && user ? (
               <Link
                 href="/partenaire"
-                className="hidden lg:inline-flex items-center gap-1.5 font-mono rounded-full h-11 px-3.5 text-xs bg-[#0066C5]/10 text-[#0066C5] dark:text-[#4EA3FF] border border-[#0066C5]/25 transition-all"
+                title={displayName}
+                className="hidden lg:inline-flex items-center gap-1.5 font-sans font-medium rounded-full h-11 px-3.5 text-xs bg-accent/10 text-accent-link border border-accent-link/25 transition-all max-w-[180px]"
               >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>{user.username}</span>
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{displayName}</span>
               </Link>
             ) : (
               <Link
                 href="/login"
-                className="hidden lg:inline-flex items-center gap-1.5 font-medium rounded-full h-11 px-4 text-xs font-sans text-[#0066C5] dark:text-[#4EA3FF] border border-[#0066C5]/25 hover:bg-[#0066C5]/10 transition-all cursor-pointer"
+                className="hidden lg:inline-flex items-center gap-1.5 font-medium rounded-full h-11 px-4 text-xs font-sans text-accent-link border border-accent-link/25 hover:bg-accent/10 transition-all"
               >
                 <span>Connexion</span>
               </Link>
             )}
 
-            <a
-              href={`https://wa.me/${process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "22900000000"}?text=Bonjour%20LexB%C3%A9nin`}
-              target="_blank"
-              rel="noopener noreferrer"
-              title="Consulter LexBénin sur WhatsApp"
-              className="hidden sm:inline-flex items-center gap-1.5 font-medium rounded-full h-11 px-4 text-xs font-sans bg-[#25D366]/10 hover:bg-[#25D366]/20 text-[#008751] dark:text-[#25D366] border border-[#25D366]/30 transition-all cursor-pointer"
-            >
-              <MessageSquare className="w-3.5 h-3.5" />
-              <span>WhatsApp</span>
-            </a>
+            {whatsappUrl && (
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Consulter LexBénin sur WhatsApp"
+                className="hidden sm:inline-flex items-center gap-1.5 font-medium rounded-full h-11 px-4 text-xs font-sans bg-status-success-bg hover:opacity-90 text-status-success border border-status-success-border transition-all"
+              >
+                <MessageSquare className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>WhatsApp</span>
+              </a>
+            )}
 
             <button
               type="button"
+              onClick={handleToggleTheme}
+              aria-label={resolvedTheme === "dark" ? "Activer le thème clair" : "Activer le thème sombre"}
+              title={resolvedTheme === "dark" ? "Passer en mode clair" : "Passer en mode sombre"}
+              className="min-w-11 min-h-11 rounded-full border border-line bg-card text-ink-muted hover:text-ink hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+            >
+              {resolvedTheme === "dark" ? (
+                <Sun className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <Moon className="w-4 h-4" aria-hidden="true" />
+              )}
+            </button>
+
+            <PillButton
+              type="button"
+              variant="primary"
+              size="md"
               onClick={() => setIsMenuOpen(true)}
               aria-haspopup="dialog"
               aria-expanded={isMenuOpen}
-              className="inline-flex items-center justify-center font-medium rounded-full h-11 px-6 text-sm bg-[#0F2942] hover:bg-[#001428] active:bg-[#0F2942] text-white shadow-sm transition-all duration-200 active:scale-95 cursor-pointer"
+              className="h-11 px-5 text-sm"
             >
               Menu
-            </button>
+            </PillButton>
           </div>
         </header>
       </div>
 
-      {/* 3. Tiroir de navigation latéral (Drawer) hors du conteneur backdrop-blur */}
       <MenuDrawer isOpen={isMenuOpen} onClose={() => setIsMenuOpen(false)} />
     </>
   );
