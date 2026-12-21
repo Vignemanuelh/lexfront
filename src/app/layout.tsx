@@ -5,6 +5,7 @@ import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { ThemeProvider } from "@/lib/theme";
 import { AuthProvider } from "@/lib/auth";
+import { ToastProvider } from "@/components/ui/ToastProvider";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -65,11 +66,13 @@ export default function RootLayout({
         </a>
         <ThemeProvider>
           <AuthProvider>
-            <Header />
-            <main id="main-content" className="flex-1 flex flex-col items-center w-full overflow-x-clip">
-              {children}
-            </main>
-            <Footer />
+            <ToastProvider>
+              <Header />
+              <main id="main-content" className="flex-1 flex flex-col items-center w-full overflow-x-clip">
+                {children}
+              </main>
+              <Footer />
+            </ToastProvider>
           </AuthProvider>
         </ThemeProvider>
       </body>
