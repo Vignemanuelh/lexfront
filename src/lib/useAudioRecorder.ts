@@ -21,8 +21,8 @@ export interface UseAudioRecorderReturn {
 /**
  * Hook partagé d'enregistrement vocal via MediaRecorder (audio/webm).
  * Utilisé de façon identique par HeroSection, StickyBottomSearch et ChatInputBar.
- * N'injecte jamais de question simulée en cas de refus ou d'indisponibilité micro :
- * expose explicitement `audioError` pour informer l'usager.
+ * Chronomètre sans dérive fondé sur Date.now() - startedAtRef.current (rafraîchi toutes les 250ms).
+ * N'injecte jamais de question simulée en cas de refus ou d'indisponibilité micro.
  */
 export function useAudioRecorder({
   onAudioReady,
@@ -35,6 +35,7 @@ export function useAudioRecorder({
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const startedAtRef = useRef<number | null>(null);
   const onAudioReadyRef = useRef(onAudioReady);
 
   useEffect(() => {
@@ -46,6 +47,7 @@ export function useAudioRecorder({
       clearInterval(timerRef.current);
       timerRef.current = null;
     }
+    startedAtRef.current = null;
   }, []);
 
   useEffect(() => {
@@ -105,9 +107,12 @@ export function useAudioRecorder({
       setIsRecording(true);
       setRecordingSeconds(0);
       stopTimer();
+      startedAtRef.current = Date.now();
       timerRef.current = setInterval(() => {
-        setRecordingSeconds((prev) => prev + 1);
-      }, 1000);
+        if (startedAtRef.current !== null) {
+          setRecordingSeconds(Math.floor((Date.now() - startedAtRef.current) / 1000));
+        }
+      }, 250);
     } catch (err) {
       const errorName = err instanceof DOMException ? err.name : "";
       if (errorName === "NotAllowedError" || errorName === "PermissionDeniedError") {
@@ -145,8 +150,9 @@ export function useAudioRecorder({
   }, [stopTimer]);
 
   const formatTimer = useCallback((seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
+    const safe = Math.max(0, Math.floor(seconds));
+    const mins = Math.floor(safe / 60);
+    const secs = safe % 60;
     return `${mins}:${secs < 10 ? "0" : ""}${secs}`;
   }, []);
 
