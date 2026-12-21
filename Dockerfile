@@ -1,14 +1,13 @@
 # Multi-stage Dockerfile pour LexBénin Frontend (Next.js 15 Standalone)
 
 # Étape 1 : Dépendances
-FROM node:26-alpine AS deps
+FROM node:26-slim AS deps
 WORKDIR /app
-RUN apk add --no-cache libc6-compat
 COPY package.json package-lock.json ./
 RUN npm ci
 
 # Étape 2 : Build
-FROM node:26-alpine AS builder
+FROM node:26-slim AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
@@ -22,7 +21,7 @@ ENV NODE_ENV=production
 RUN npm run build
 
 # Étape 3 : Runner de production sécurisé
-FROM node:26-alpine AS runner
+FROM node:26-slim AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
@@ -30,9 +29,13 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
 
+# Installer wget (requis par le healthcheck docker-compose.prod.yml) et certificats TLS
+RUN apt-get update && apt-get install -y --no-install-recommends wget ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
+
 # Utilisateur non-privilégié conforme aux règles de sécurité
-RUN addgroup --system --gid 1001 nodejs && \
-    adduser --system --uid 1001 nextjs
+RUN groupadd --system --gid 1001 nodejs && \
+    useradd --system --uid 1001 --gid nodejs nextjs
 
 COPY --from=builder /app/public ./public
 
